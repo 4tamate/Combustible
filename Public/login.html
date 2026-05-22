@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Control de Combustible</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .login-box {
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+            width: 100%;
+            max-width: 380px;
+        }
+
+        .logo {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .logo h2 {
+            color: #0f3460;
+            font-size: 22px;
+            margin-top: 10px;
+        }
+
+        .logo p {
+            color: #888;
+            font-size: 13px;
+            margin-top: 4px;
+        }
+
+        .icono { font-size: 50px; }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            color: #333;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 15px;
+            margin-bottom: 20px;
+            outline: none;
+            transition: border 0.2s;
+        }
+
+        input:focus { border-color: #0f3460; }
+
+        button {
+            width: 100%;
+            padding: 13px;
+            background: #0f3460;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover { background: #16213e; }
+        button:disabled { background: #aaa; cursor: not-allowed; }
+
+        .error {
+            background: #ffe0e0;
+            color: #c00;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 15px;
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="login-box">
+    <div class="logo">
+        <div class="icono">⛽</div>
+        <h2>Control de Combustible</h2>
+        <p>AYCO</p>
+    </div>
+
+    <div class="error" id="mensajeError"></div>
+
+    <label>Usuario</label>
+    <input type="text" id="usuario" placeholder="Ingrese su usuario" />
+
+    <label>Contraseña</label>
+    <input type="password" id="contrasena" placeholder="Ingrese su contraseña"
+        onkeydown="if(event.key==='Enter') iniciarSesion()" />
+
+    <button id="btnLogin" onclick="iniciarSesion()">Ingresar</button>
+</div>
+
+<script>
+    const API_URL = 'http://localhost:3000';
+
+    // Si ya está logueado ir directo al sistema
+    if (sessionStorage.getItem("logueado") === "true") {
+        window.location.href = "index.html";
+    }
+
+    function iniciarSesion() {
+        const nombre   = document.getElementById("usuario").value.trim();
+        const password = document.getElementById("contrasena").value.trim();
+        const errorEl  = document.getElementById("mensajeError");
+        const btn      = document.getElementById("btnLogin");
+
+        errorEl.style.display = 'none';
+
+        if (!nombre || !password) {
+            errorEl.textContent    = "❌ Por favor ingrese usuario y contraseña";
+            errorEl.style.display  = 'block';
+            return;
+        }
+
+        btn.disabled    = true;
+        btn.textContent = '⏳ Verificando...';
+
+        fetch(`${API_URL}/login`, {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify({ nombre, password })
+        })
+        .then(res => {
+            if (!res.ok) return res.json().then(e => { throw new Error(e.mensaje); });
+            return res.json();
+        })
+        .then(data => {
+            // ✅ Guardar sesión — todos los campos con nombres consistentes
+            sessionStorage.setItem("logueado",      "true");
+            sessionStorage.setItem("usuarioId",     data.usuario.id);     // ← CORREGIDO: era "idUsuario"
+            sessionStorage.setItem("nombreUsuario", data.usuario.nombre);
+            sessionStorage.setItem("rolUsuario",    data.usuario.rol || "");
+
+            console.log("✅ Login exitoso | usuarioId guardado:", data.usuario.id);
+            window.location.href = "index.html";
+        })
+        .catch(err => {
+            errorEl.textContent   = `❌ ${err.message}`;
+            errorEl.style.display = 'block';
+            document.getElementById("contrasena").value = '';
+        })
+        .finally(() => {
+            btn.disabled    = false;
+            btn.textContent = 'Ingresar';
+        });
+    }
+</script>
+
+</body>
+</html>

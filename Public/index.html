@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Sistema de Control de Combustible Ayco</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+
+  <style>
+    /* ── Tabla Registros de Combustible ── */
+    #tablaRegistros tr td { background-color: #2563eb !important; color: #fff !important; }
+    #tablaRegistros tr:hover td { background-color: #1d4ed8 !important; }
+    .table-wrapper table thead tr th { background-color: #1e3a8a !important; color: #fff !important; }
+    .table-wrapper table thead tr { background-color: #1e3a8a !important; }
+
+    /* ── Tipo de Ingreso ── */
+    .tipo-ingreso-label {
+      font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--text-muted, #6b7280);
+      margin-bottom: 10px; display: block;
+    }
+    .tipo-ingreso-tabla {
+      width: 100%; border-collapse: collapse; border-radius: 10px;
+      overflow: hidden; border: 1px solid #e5e7eb; margin-bottom: 20px;
+    }
+    .tipo-ingreso-tabla thead tr { background: #f3f4f6; }
+    .tipo-ingreso-tabla thead th {
+      padding: 9px 14px; font-size: 0.74rem; font-weight: 700;
+      letter-spacing: 0.07em; text-transform: uppercase; color: #6b7280;
+      text-align: left; border-bottom: 1px solid #e5e7eb;
+    }
+    .tipo-ingreso-tabla thead th:first-child { width: 44px; text-align: center; }
+    .tipo-ingreso-tabla tbody tr { cursor: pointer; transition: background 0.15s; }
+    .tipo-ingreso-tabla tbody tr:not(:last-child) { border-bottom: 1px solid #f0f0f0; }
+    .tipo-ingreso-tabla tbody tr:hover { background: #f9fafb; }
+    .tipo-ingreso-tabla tbody tr.seleccionado { background: #eff6ff; }
+    .tipo-ingreso-tabla tbody tr.seleccionado td { color: #1d4ed8; }
+    .tipo-ingreso-tabla tbody tr.seleccionado .tipo-badge { background: #dbeafe; color: #1d4ed8; }
+    .tipo-ingreso-tabla td { padding: 10px 14px; font-size: 0.88rem; color: #374151; }
+    .tipo-ingreso-tabla td:first-child { text-align: center; }
+    .tipo-ingreso-tabla input[type="radio"] { width: 17px; height: 17px; accent-color: #2563eb; cursor: pointer; }
+    .tipo-badge {
+      display: inline-block; padding: 2px 10px; border-radius: 20px;
+      font-size: 0.75rem; font-weight: 600; background: #f3f4f6; color: #6b7280;
+    }
+
+    /* ── Header usuario + botón salir ── */
+    .header { position: relative; }
+    .header-user {
+      display: flex; align-items: center; gap: 12px;
+      justify-content: center; margin-top: 14px; flex-wrap: wrap;
+    }
+    .header-user-info {
+      display: flex; flex-direction: column;
+      align-items: center; line-height: 1.3;
+    }
+    .header-user-nombre { font-size: 0.95rem; font-weight: 700; color: #1e293b; letter-spacing: 0.01em; }
+    .header-user-rol    { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.07em; }
+    .btn-salir {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 9px 20px; background: #ef4444; color: #fff;
+      border: none; border-radius: 8px; font-size: 0.88rem; font-weight: 700;
+      cursor: pointer; letter-spacing: 0.02em;
+      transition: background 0.18s, transform 0.12s, box-shadow 0.18s;
+      box-shadow: 0 2px 8px rgba(239,68,68,0.18);
+    }
+    .btn-salir:hover  { background: #dc2626; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(239,68,68,0.28); }
+    .btn-salir:active { transform: translateY(0); box-shadow: none; }
+
+    /* ── Botón Limpiar Datos ── */
+    .btn-limpiar {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 11px 22px; background: #f59e0b; color: #fff;
+      border: none; border-radius: 8px; font-size: 0.92rem; font-weight: 700;
+      cursor: pointer; letter-spacing: 0.02em;
+      transition: background 0.18s, transform 0.12s, box-shadow 0.18s;
+      box-shadow: 0 2px 8px rgba(245,158,11,0.2);
+    }
+    .btn-limpiar:hover  { background: #d97706; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(245,158,11,0.35); }
+    .btn-limpiar:active { transform: translateY(0); box-shadow: none; }
+
+    /* ── Searchable Select ── */
+    .searchable-select { position: relative !important; width: 100% !important; font-size: 0.9rem !important; }
+    .ss-input-wrap {
+      display: flex !important; align-items: center !important;
+      border: 2px solid #1d4ed8 !important; border-radius: 8px !important;
+      background: #dbeafe !important; padding: 0 10px !important; gap: 6px !important;
+    }
+    .searchable-select.ss-disabled .ss-input-wrap {
+      background: #e5e7eb !important; border-color: #9ca3af !important;
+      opacity: 0.6 !important; pointer-events: none !important;
+    }
+    .ss-input-wrap:focus-within {
+      border-color: #1e40af !important; background: #bfdbfe !important;
+      box-shadow: 0 0 0 3px rgba(37,99,235,0.25) !important;
+    }
+    .ss-input {
+      flex: 1 !important; border: none !important; outline: none !important;
+      padding: 10px 0 !important; font-size: 0.88rem !important;
+      background: transparent !important; color: #1e3a8a !important;
+      font-weight: 600 !important; min-width: 0 !important;
+    }
+    .ss-input::placeholder { color: #3b82f6 !important; font-weight: 400 !important; }
+    .ss-clear {
+      cursor: pointer !important; color: #3b82f6 !important; font-size: 13px !important;
+      padding: 2px 4px !important; border-radius: 4px !important;
+      line-height: 1 !important; flex-shrink: 0 !important;
+    }
+    .ss-clear:hover { color: #ef4444 !important; background: #fee2e2 !important; }
+    .ss-selected { display: none !important; }
+    .ss-dropdown {
+      display: none !important; position: absolute !important;
+      z-index: 9999 !important; top: calc(100% + 4px) !important;
+      left: 0 !important; right: 0 !important; background: #dbeafe !important;
+      border: 2px solid #1d4ed8 !important; border-radius: 10px !important;
+      box-shadow: 0 8px 24px rgba(30,64,175,0.2) !important;
+      max-height: 200px !important; overflow-y: auto !important;
+    }
+    .ss-dropdown.ss-open { display: block !important; }
+    .ss-item {
+      padding: 9px 14px !important; font-size: 0.87rem !important;
+      color: #1e3a8a !important; cursor: pointer !important;
+      border-bottom: 1px solid #93c5fd !important; background: #dbeafe !important;
+      transition: background 0.12s !important;
+    }
+    .ss-item:last-child { border-bottom: none !important; }
+    .ss-item:hover { background: #1d4ed8 !important; color: #fff !important; }
+    .ss-item.ss-selected-item { background: #1e40af !important; color: #fff !important; font-weight: 700 !important; }
+    .ss-item.ss-no-results { color: #60a5fa !important; font-style: italic !important; cursor: default !important; background: #dbeafe !important; }
+    .ss-item.ss-no-results:hover { background: #dbeafe !important; color: #60a5fa !important; }
+    .ss-count {
+      padding: 5px 14px !important; font-size: 0.75rem !important;
+      color: #1e40af !important; background: #93c5fd !important;
+      border-bottom: 1px solid #60a5fa !important; font-weight: 700 !important;
+    }
+
+    /* ══════════════════════════════
+       BOTÓN EDITAR (en filas de la tabla)
+    ══════════════════════════════ */
+    .btn-edit-registro {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 14px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.02em;
+      transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+      box-shadow: 0 2px 6px rgba(37,99,235,0.18);
+    }
+    .btn-edit-registro:hover  { background: #1d4ed8; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(37,99,235,0.3); }
+    .btn-edit-registro:active { transform: translateY(0); box-shadow: none; }
+
+    /* ══════════════════════════════
+       OVERLAY Y MODAL EDITAR
+    ══════════════════════════════ */
+    #overlayEditar {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    #overlayEditar.open { opacity: 1; pointer-events: all; }
+
+    #modalEditar {
+      background: #fff;
+      border-radius: 14px;
+      border: 1px solid #e5e7eb;
+      width: 100%;
+      max-width: 580px;
+      max-height: 90vh;
+      overflow-y: auto;
+      transform: translateY(14px) scale(0.97);
+      opacity: 0;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.18);
+    }
+    #overlayEditar.open #modalEditar { transform: translateY(0) scale(1); opacity: 1; }
+
+    .me-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 22px 15px; border-bottom: 1px solid #f0f0f0;
+    }
+    .me-title {
+      font-size: 15px; font-weight: 700; color: #1e293b;
+      display: flex; align-items: center; gap: 9px;
+    }
+    .me-badge {
+      font-size: 11px; background: #dbeafe; color: #1d4ed8;
+      padding: 3px 10px; border-radius: 20px; font-weight: 700; letter-spacing: 0.04em;
+    }
+    .me-close {
+      width: 30px; height: 30px; border: none; background: #f3f4f6;
+      border-radius: 7px; cursor: pointer; font-size: 18px; color: #6b7280;
+      line-height: 1; display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+    .me-close:hover { background: #fee2e2; color: #ef4444; }
+
+    .me-body { padding: 22px; }
+
+    .me-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 15px; margin-bottom: 15px;
+    }
+    .me-field { display: flex; flex-direction: column; gap: 6px; }
+    .me-field label {
+      font-size: 0.74rem; font-weight: 700; color: #6b7280;
+      letter-spacing: 0.07em; text-transform: uppercase;
+    }
+    .me-field input,
+    .me-field select {
+      padding: 10px 12px;
+      border: 1.5px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      color: #1e293b;
+      background: #fff;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+      width: 100%;
+    }
+    .me-field input:hover,  .me-field select:hover  { border-color: #93c5fd; }
+    .me-field input:focus,  .me-field select:focus  {
+      border-color: #2563eb; background: #eff6ff;
+      box-shadow: 0 0 0 3px rgba(37,99,235,0.12);
+    }
+
+    .me-sep {
+      font-size: 0.74rem; font-weight: 700; color: #9ca3af;
+      letter-spacing: 0.07em; text-transform: uppercase;
+      padding: 12px 0 8px; border-top: 1px solid #f3f4f6;
+      margin-top: 6px; margin-bottom: 14px;
+    }
+
+    .me-foot {
+      display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+      padding: 15px 22px; border-top: 1px solid #f0f0f0;
+      background: #fafafa; border-radius: 0 0 14px 14px;
+    }
+    .me-btn-cancel {
+      padding: 10px 22px; border: 1px solid #d1d5db; background: #fff;
+      color: #374151; border-radius: 8px; font-size: 0.88rem; font-weight: 600;
+      cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    }
+    .me-btn-cancel:hover { background: #f3f4f6; border-color: #9ca3af; }
+    .me-btn-save {
+      padding: 10px 24px; border: none; background: #2563eb; color: #fff;
+      border-radius: 8px; font-size: 0.88rem; font-weight: 700; cursor: pointer;
+      letter-spacing: 0.02em; box-shadow: 0 2px 8px rgba(37,99,235,0.25);
+      transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+    }
+    .me-btn-save:hover  { background: #1d4ed8; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(37,99,235,0.35); }
+    .me-btn-save:active { transform: translateY(0); box-shadow: none; }
+
+    @media (max-width: 540px) {
+      .me-grid { grid-template-columns: 1fr; }
+      #modalEditar { max-width: 95vw; margin: 0 10px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+
+    <!-- ══════════════════════════════
+         HEADER — con usuario y botón salir
+    ══════════════════════════════ -->
+    <header class="header">
+      <div class="header-badge">⛽ Sistema de Control</div>
+      <h1>Control de Combustible <span>Ayco</span></h1>
+      <p>Registro y seguimiento de consumo por vehículo</p>
+
+      <div class="header-user">
+        <div class="header-user-info">
+          <span class="header-user-nombre" id="nombreUsuario">Usuario</span>
+          <span class="header-user-rol"    id="rolUsuario"></span>
+        </div>
+        <button onclick="cerrarSesion()" class="btn-salir">🚪 Cerrar Sesión</button>
+      </div>
+    </header>
+
+    <!-- ══════════════════════════════
+         ADMINISTRACIÓN
+    ══════════════════════════════ -->
+    <div class="card">
+      <div class="card-title"><span class="icon">⚙️</span> Administración del Sistema</div>
+      <div class="botones-gestion">
+        <button onclick="abrirModal('modalPiloto')"   class="btn-gestion teal"><span class="btn-icon">👨‍✈️</span> Nuevo Piloto</button>
+        <button onclick="abrirModal('modalPlaca')"    class="btn-gestion green"><span class="btn-icon">🚗</span> Nuevas Placas</button>
+        <button onclick="abrirModal('modalProyecto')" class="btn-gestion amber"><span class="btn-icon">📋</span> Nuevos Proyectos</button>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         FORMULARIO DE REGISTRO
+    ══════════════════════════════ -->
+    <div class="card">
+      <div class="card-title"><span class="icon">⛽</span> Registrar Carga de Combustible</div>
+      <form id="formCombustible">
+
+        <!-- TIPO DE INGRESO -->
+        <div class="form-group" style="margin-bottom:22px;">
+          <span class="tipo-ingreso-label">📋 Tipo de Ingreso</span>
+          <table class="tipo-ingreso-tabla">
+            <thead>
+              <tr><th>Sel.</th><th>Tipo</th><th>Descripción</th></tr>
+            </thead>
+            <tbody>
+              <tr onclick="seleccionarTipoIngreso(this, 'primer_ingreso')" id="fila-primer_ingreso">
+                <td><input type="radio" name="tipoIngreso" value="primer_ingreso" id="ti-primero"></td>
+                <td><span class="tipo-badge">1°</span> Primer Ingreso</td>
+                <td style="color:#6b7280;font-size:0.82rem;">Primera carga del día para este vehículo</td>
+              </tr>
+              <tr onclick="seleccionarTipoIngreso(this, 'ingreso_intermedio')" id="fila-ingreso_intermedio">
+                <td><input type="radio" name="tipoIngreso" value="ingreso_intermedio" id="ti-intermedio"></td>
+                <td><span class="tipo-badge">2°</span> Ingreso Intermedio</td>
+                <td style="color:#6b7280;font-size:0.82rem;">Carga intermedia registrada en la misma jornada</td>
+              </tr>
+              <tr onclick="seleccionarTipoIngreso(this, 'ultimo_ingreso')" id="fila-ultimo_ingreso">
+                <td><input type="radio" name="tipoIngreso" value="ultimo_ingreso" id="ti-ultimo"></td>
+                <td><span class="tipo-badge">3°</span> Ultimo Ingreso</td>
+                <td style="color:#6b7280;font-size:0.82rem;">Última carga del día para este vehículo</td>
+              </tr>
+              <tr onclick="seleccionarTipoIngreso(this, 'ingreso_adicional')" id="fila-ingreso_adicional">
+                <td><input type="radio" name="tipoIngreso" value="ingreso_adicional" id="ti-adicional"></td>
+                <td><span class="tipo-badge">4°</span> Ingreso Adicional</td>
+                <td style="color:#6b7280;font-size:0.82rem;">Carga adicional fuera de la jornada regular</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- PLACA -->
+        <div class="form-group" style="margin-bottom:18px;">
+          <label>Placa del Vehículo</label>
+          <div class="searchable-select" id="ss-placa">
+            <div class="ss-input-wrap">
+              <input type="text" class="ss-input" placeholder="🔍 Buscar placa..." autocomplete="off" id="ss-input-placa">
+              <span class="ss-clear" onclick="limpiarSearchableSelect('placa')" title="Limpiar">✕</span>
+            </div>
+            <div class="ss-selected" id="ss-selected-placa">— Seleccione un vehículo —</div>
+            <div class="ss-dropdown" id="ss-dropdown-placa"></div>
+          </div>
+          <input type="hidden" id="placa" required>
+        </div>
+
+        <!-- KM -->
+        <div class="form-grid-2" style="margin-bottom:18px;">
+          <div class="form-group">
+            <label for="kmInicial">Kilometraje Inicial</label>
+            <input type="number" id="kmInicial" placeholder="Ej. 120000">
+          </div>
+          <div class="form-group">
+            <label for="kmActual">Kilometraje Actual</label>
+            <input type="number" id="kmActual" placeholder="Ej. 120450">
+          </div>
+        </div>
+
+        <!-- GALONES Y COMBUSTIBLE -->
+        <div class="form-grid-2" style="margin-bottom:18px;">
+          <div class="form-group">
+            <label for="galones">Galones Cargados</label>
+            <input type="number" step="0.01" id="galones" placeholder="Ej. 25.5">
+          </div>
+          <div class="form-group">
+            <label for="tipoCombustible">Tipo de Combustible</label>
+            <select id="tipoCombustible"><option value="">— Seleccione tipo —</option></select>
+          </div>
+        </div>
+
+        <!-- VALE, FACTURA Y MONTO -->
+        <div class="form-grid-2" style="margin-bottom:18px;">
+          <div class="form-group" id="grupoVale">
+            <label for="numeroVale">Número de Vale <span class="opcional">(opcional)</span></label>
+            <input type="text" id="numeroVale" placeholder="Ej. VALE-001">
+          </div>
+          <div class="form-group" id="grupoFactura">
+            <label for="numeroFactura">Número de Factura <span class="opcional">(opcional)</span></label>
+            <input type="text" id="numeroFactura" placeholder="Ej. FAC-001">
+          </div>
+        </div>
+        <div class="form-grid-2" style="margin-bottom:18px;">
+          <div class="form-group">
+            <label for="montoQuetzales">Monto (Q) <span class="opcional">(opcional)</span></label>
+            <input type="number" step="0.01" id="montoQuetzales" placeholder="Ej. 828.75">
+          </div>
+          <div class="form-group">
+            <label for="recorridoEstimado">Recorrido Estimado (km) <span class="opcional">(opcional)</span></label>
+            <input type="number" id="recorridoEstimado" placeholder="Ej. 150">
+          </div>
+        </div>
+
+        <!-- PILOTO -->
+        <div class="form-group" style="margin-bottom:18px;">
+          <label>Piloto</label>
+          <div class="searchable-select" id="ss-piloto">
+            <div class="ss-input-wrap">
+              <input type="text" class="ss-input" placeholder="🔍 Buscar piloto..." autocomplete="off" id="ss-input-piloto">
+              <span class="ss-clear" onclick="limpiarSearchableSelect('piloto')" title="Limpiar">✕</span>
+            </div>
+            <div class="ss-selected" id="ss-selected-piloto">— Seleccione piloto —</div>
+            <div class="ss-dropdown" id="ss-dropdown-piloto"></div>
+          </div>
+          <input type="hidden" id="piloto">
+        </div>
+
+        <!-- DESTINOS -->
+        <div class="section-label" style="margin-bottom:14px;">📍 Destinos</div>
+        <div class="form-grid-3" style="margin-bottom:14px;">
+          <div class="form-group">
+            <label>Destino 1 (Principal)</label>
+            <div class="searchable-select" id="ss-proyecto">
+              <div class="ss-input-wrap">
+                <input type="text" class="ss-input" placeholder="🔍 Buscar destino..." autocomplete="off" id="ss-input-proyecto">
+                <span class="ss-clear" onclick="limpiarSearchableSelect('proyecto')" title="Limpiar">✕</span>
+              </div>
+              <div class="ss-selected" id="ss-selected-proyecto">— Seleccione proyecto —</div>
+              <div class="ss-dropdown" id="ss-dropdown-proyecto"></div>
+            </div>
+            <input type="hidden" id="proyecto">
+          </div>
+          <div class="form-group">
+            <label>Destino 2</label>
+            <div class="searchable-select" id="ss-destino2">
+              <div class="ss-input-wrap">
+                <input type="text" class="ss-input" placeholder="🔍 Buscar destino..." autocomplete="off" id="ss-input-destino2">
+                <span class="ss-clear" onclick="limpiarSearchableSelect('destino2')" title="Limpiar">✕</span>
+              </div>
+              <div class="ss-selected" id="ss-selected-destino2">— Sin destino —</div>
+              <div class="ss-dropdown" id="ss-dropdown-destino2"></div>
+            </div>
+            <input type="hidden" id="destino2">
+          </div>
+          <div class="form-group">
+            <label>Destino 3</label>
+            <div class="searchable-select" id="ss-destino3">
+              <div class="ss-input-wrap">
+                <input type="text" class="ss-input" placeholder="🔍 Buscar destino..." autocomplete="off" id="ss-input-destino3">
+                <span class="ss-clear" onclick="limpiarSearchableSelect('destino3')" title="Limpiar">✕</span>
+              </div>
+              <div class="ss-selected" id="ss-selected-destino3">— Sin destino —</div>
+              <div class="ss-dropdown" id="ss-dropdown-destino3"></div>
+            </div>
+            <input type="hidden" id="destino3">
+          </div>
+        </div>
+
+        <div id="destinos45" class="form-grid-3" style="display:none; margin-bottom:14px;">
+          <div class="form-group">
+            <label>Destino 4</label>
+            <div class="searchable-select" id="ss-destino4">
+              <div class="ss-input-wrap">
+                <input type="text" class="ss-input" placeholder="🔍 Buscar destino..." autocomplete="off" id="ss-input-destino4">
+                <span class="ss-clear" onclick="limpiarSearchableSelect('destino4')" title="Limpiar">✕</span>
+              </div>
+              <div class="ss-selected" id="ss-selected-destino4">— Sin destino —</div>
+              <div class="ss-dropdown" id="ss-dropdown-destino4"></div>
+            </div>
+            <input type="hidden" id="destino4">
+          </div>
+          <div class="form-group">
+            <label>Destino 5</label>
+            <div class="searchable-select" id="ss-destino5">
+              <div class="ss-input-wrap">
+                <input type="text" class="ss-input" placeholder="🔍 Buscar destino..." autocomplete="off" id="ss-input-destino5">
+                <span class="ss-clear" onclick="limpiarSearchableSelect('destino5')" title="Limpiar">✕</span>
+              </div>
+              <div class="ss-selected" id="ss-selected-destino5">— Sin destino —</div>
+              <div class="ss-dropdown" id="ss-dropdown-destino5"></div>
+            </div>
+            <input type="hidden" id="destino5">
+          </div>
+        </div>
+
+        <div id="destino6cont" style="display:none; margin-bottom:14px;">
+          <div class="form-group">
+            <label>Destino 6</label>
+            <div class="searchable-select" id="ss-destino6">
+              <div class="ss-input-wrap">
+                <input type="text" class="ss-input" placeholder="🔍 Buscar destino..." autocomplete="off" id="ss-input-destino6">
+                <span class="ss-clear" onclick="limpiarSearchableSelect('destino6')" title="Limpiar">✕</span>
+              </div>
+              <div class="ss-selected" id="ss-selected-destino6">— Sin destino —</div>
+              <div class="ss-dropdown" id="ss-dropdown-destino6"></div>
+            </div>
+            <input type="hidden" id="destino6">
+          </div>
+        </div>
+
+        <div style="margin-bottom:24px;">
+          <button type="button" id="btnMasDestinos" onclick="mostrarMasDestinos()" class="btn-mas-destinos">
+            ➕ Agregar más destinos
+          </button>
+        </div>
+
+        <div class="action-buttons">
+          <button type="button" onclick="guardar()"               class="btn-primary">Guardar Registro</button>
+          <button type="button" onclick="terminarRecorrido()"     class="btn-terminar">🏁 Terminar Recorrido</button>
+          <button type="button" onclick="limpiarTodosLosDatos()"  class="btn-limpiar">Limpiar Datos</button>
+          <button type="button" onclick="guardarRegistroInicio()" class="btn-inicio">Registro Inicial</button>
+          <button type="button" onclick="abrirModalEditarUltimo()" class="btn-edit-registro">✏️ Editar Último Registro</button>
+        </div>
+
+        <div class="info-note">
+          <strong>🏁 Registro Inicial:</strong> Establece el kilometraje de inicio de un vehículo.
+          No afecta los cálculos de rendimiento (galones = 0, monto = 0).
+        </div>
+
+      </form>
+    </div>
+
+    <!-- ══════════════════════════════
+         TABLA DE REGISTROS
+         — Se añadió columna "Acciones" al final del <thead>
+         — El botón ✏️ Editar se genera desde script.js
+    ══════════════════════════════ -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📊</span> Registros de Combustible</div>
+      <!-- Búsqueda por placa -->
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+        <label style="font-weight:600;font-size:0.9rem;white-space:nowrap;">🔍 Buscar por placa:</label>
+        <input type="text" id="buscadorPlaca" placeholder="Ej: C002BYX"
+               oninput="filtrarTablaRegistros()"
+               style="padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--navy-mid);color:var(--text);font-size:0.9rem;width:200px;">
+        <button onclick="document.getElementById('buscadorPlaca').value='';filtrarTablaRegistros();"
+                style="padding:8px 14px;border-radius:8px;background:var(--navy-mid);color:var(--text);border:1px solid var(--border);cursor:pointer;">✖ Limpiar</button>
+        <span id="contadorRegistros" style="font-size:0.85rem;color:var(--text-muted);"></span>
+      </div>
+      <div class="table-wrapper" style="max-height:400px;overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Placa</th><th>KM Inicial</th><th>KM Actual</th><th>Distancia</th>
+              <th>Galones</th><th>Rendimiento</th><th>N° Vale</th><th>N° Factura</th>
+              <th>Monto (Q)</th><th>Tipo Ingreso</th><th>Usuario</th>
+              <th>Proyecto</th><th>Destinos Adicionales</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tablaRegistros"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         FILTROS E INFORMES
+    ══════════════════════════════ -->
+    <div class="card">
+      <div class="card-title"><span class="icon">🔍</span> Filtrar e Informes</div>
+      <div class="filtros-grid">
+        <div class="form-group">
+          <label for="filtroPlaca">🚗 Placa</label>
+          <select id="filtroPlaca"><option value="">Todas las placas</option></select>
+        </div>
+        <div class="form-group">
+          <label for="filtroFechaInicio">Fecha Inicio</label>
+          <input type="date" id="filtroFechaInicio">
+        </div>
+        <div class="form-group">
+          <label for="filtroFechaFin">Fecha Fin</label>
+          <input type="date" id="filtroFechaFin">
+        </div>
+        <div class="form-group">
+          <label for="filtroDiaSemana">Día de la Semana</label>
+          <select id="filtroDiaSemana">
+            <option value="">Todos los días</option>
+            <option value="1">Lunes</option><option value="2">Martes</option>
+            <option value="3">Miércoles</option><option value="4">Jueves</option>
+            <option value="5">Viernes</option><option value="6">Sábado</option>
+            <option value="7">Domingo</option>
+          </select>
+        </div>
+      </div>
+      <div class="filtros-buttons">
+        <button onclick="aplicarFiltrosYGenerarPDF()"    class="btn-pdf">📄 Generar PDF</button>
+        <!-- <button onclick="aplicarFiltrosYGenerarPDF2()"   class="btn-pdf" style="background:#1565c0;">📄 Generar PDF 2.0</button> -->
+        <!-- <button onclick="aplicarFiltrosYGenerarPDF3()"   class="btn-pdf" style="background:#1b5e20;">📄 Generar PDF 3.0</button> -->
+        <button onclick="aplicarFiltrosYGenerarExcel()"  class="btn-excel">📊 Generar Excel</button>
+        <button onclick="limpiarFiltros()"               class="btn-clear">🧹 Limpiar</button>
+      </div>
+      <div class="filtros-hint">
+        Combina múltiples filtros para informes específicos.
+        <br><strong>Al seleccionar "Todas las placas" el informe incluye un resumen por vehículo.</strong>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         REPORTE DE CONSUMO POR CONDUCTOR
+    ══════════════════════════════ -->
+    <div class="card">
+      <div class="card-title"><span class="icon">👨‍✈️</span> Reporte de Consumo por Conductor</div>
+      <div class="filtros-grid">
+        <div class="form-group">
+          <label for="filtroConductor">👨‍✈️ Conductor</label>
+          <select id="filtroConductor">
+            <option value="">Todos los conductores</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="filtroConductorFechaInicio">Fecha Inicio</label>
+          <input type="date" id="filtroConductorFechaInicio">
+        </div>
+        <div class="form-group">
+          <label for="filtroConductorFechaFin">Fecha Fin</label>
+          <input type="date" id="filtroConductorFechaFin">
+        </div>
+        <div class="form-group">
+          <label for="filtroConductorDia">Día de la Semana</label>
+          <select id="filtroConductorDia">
+            <option value="">Todos los días</option>
+            <option value="1">Lunes</option><option value="2">Martes</option>
+            <option value="3">Miércoles</option><option value="4">Jueves</option>
+            <option value="5">Viernes</option><option value="6">Sábado</option>
+            <option value="7">Domingo</option>
+          </select>
+        </div>
+      </div>
+      <div class="filtros-buttons">
+        <button onclick="generarReporteConductorPDF()"   class="btn-pdf">📄 Generar PDF</button>
+        <button onclick="generarReporteConductorExcel()" class="btn-excel">📊 Generar Excel</button>
+        <button onclick="limpiarFiltrosConductor()"      class="btn-clear">🧹 Limpiar</button>
+      </div>
+      <div class="filtros-hint">
+        Filtra por conductor y rango de fechas para ver los vehículos que ha manejado y su consumo.
+        <br><strong>Al seleccionar "Todos los conductores" el reporte incluye un resumen por cada uno.</strong>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         REPORTE POR PROYECTO
+    ══════════════════════════════ -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📋</span> Reporte por Proyecto</div>
+      <div class="filtros-grid">
+        <div class="form-group">
+          <label for="filtroProyectoPlaca">🚗 Placa</label>
+          <select id="filtroProyectoPlaca"><option value="">Todas las placas</option></select>
+        </div>
+        <div class="form-group">
+          <label for="filtroProyecto">📋 Proyecto</label>
+          <select id="filtroProyecto"><option value="">Todos los proyectos</option></select>
+        </div>
+        <div class="form-group">
+          <label for="filtroProyectoFechaInicio">Fecha Inicio</label>
+          <input type="date" id="filtroProyectoFechaInicio">
+        </div>
+        <div class="form-group">
+          <label for="filtroProyectoFechaFin">Fecha Fin</label>
+          <input type="date" id="filtroProyectoFechaFin">
+        </div>
+        <div class="form-group">
+          <label for="filtroProyectoDia">Día de la Semana</label>
+          <select id="filtroProyectoDia">
+            <option value="">Todos los días</option>
+            <option value="1">Lunes</option><option value="2">Martes</option>
+            <option value="3">Miércoles</option><option value="4">Jueves</option>
+            <option value="5">Viernes</option><option value="6">Sábado</option>
+            <option value="7">Domingo</option>
+          </select>
+        </div>
+      </div>
+      <div class="filtros-buttons">
+        <button onclick="generarReporteProyectoPDF()"   class="btn-pdf">📄 Generar PDF</button>
+        <button onclick="generarReporteProyectoExcel()" class="btn-excel">📊 Generar Excel</button>
+        <button onclick="limpiarFiltrosProyecto()"      class="btn-clear">🧹 Limpiar</button>
+      </div>
+      <div class="filtros-hint">
+        Filtra por proyecto, placa y rango de fechas.
+        <br><strong>Al seleccionar "Todos los proyectos" el reporte incluye un resumen por cada proyecto.</strong>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
+         REPORTE GERENCIA (comentado)
+    ══════════════════════════════
+    <div class="card">
+      <div class="card-title"><span class="icon">📋</span> Reporte Gerencia</div>
+      <div class="filtros-grid">
+        <div class="form-group">
+          <label for="filtroGerenciaPlaca">🚗 Placa</label>
+          <select id="filtroGerenciaPlaca"><option value="">Todas las placas</option></select>
+        </div>
+        <div class="form-group">
+          <label for="filtroGerenciaFechaInicio">Fecha Inicio</label>
+          <input type="date" id="filtroGerenciaFechaInicio">
+        </div>
+        <div class="form-group">
+          <label for="filtroGerenciaFechaFin">Fecha Fin</label>
+          <input type="date" id="filtroGerenciaFechaFin">
+        </div>
+      </div>
+      <div class="filtros-buttons">
+        <button onclick="generarReporteGerenciaPDF()"   class="btn-pdf">📄 Generar PDF</button>
+        <button onclick="generarReporteGerenciaExcel()" class="btn-excel">📊 Generar Excel</button>
+        <button onclick="limpiarFiltrosGerencia()"      class="btn-clear">🧹 Limpiar</button>
+      </div>
+      <div class="filtros-hint">
+        Reporte para gerencia con: Placa, Km Inicial, Km Actual, Recorrido, Tipo de Ingreso y Piloto.
+        <br><strong>El resumen incluye: Galones, Distancia, Recorrido Estimado y Rendimiento por recorrido.</strong>
+      </div>
+    </div>
+    -->
+
+  </div><!-- /container -->
+
+
+  <!-- ══════════════════════════════
+       MODAL PILOTOS
+  ══════════════════════════════ -->
+  <div id="modalPiloto" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>👨‍✈️ Gestión de Pilotos</h3>
+        <span class="close" onclick="cerrarModal('modalPiloto')">×</span>
+      </div>
+      <div class="modal-form">
+        <h4>Agregar / Editar Piloto</h4>
+        <input type="hidden" id="pilotoId">
+        <div class="form-group">
+          <label for="pilotoNombre">Nombre Completo</label>
+          <input type="text" id="pilotoNombre" placeholder="Ej. Juan Pérez">
+        </div>
+        <div class="modal-actions">
+          <button onclick="guardarPiloto()" class="btn-save">Guardar</button>
+          <button onclick="limpiarFormPiloto()" class="btn-cancel">Limpiar</button>
+        </div>
+      </div>
+      <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;">Pilotos registrados <span id="totalPilotos" style="font-size:0.85rem;font-weight:700;background:#c62828;color:#ffffff;padding:2px 10px;border-radius:20px;">0</span></div>
+      <table class="modal-table">
+        <thead><tr><th>ID</th><th>Nombre</th><th>Acciones</th></tr></thead>
+        <tbody id="tablaPilotos">
+          <tr><td colspan="3" style="text-align:center;color:var(--text-muted);">Cargando…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════
+       MODAL PLACAS
+  ══════════════════════════════ -->
+  <div id="modalPlaca" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>🚗 Gestión de Placas / Vehículos</h3>
+        <span class="close" onclick="cerrarModal('modalPlaca')">×</span>
+      </div>
+      <div class="modal-form">
+        <h4>Agregar / Editar Placa</h4>
+        <input type="hidden" id="placaId">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="placaNumero">Número de Placa</label>
+            <input type="text" id="placaNumero" placeholder="Ej. ABC-123">
+          </div>
+          <div class="form-group">
+            <label for="placaTipo">Tipo de Vehículo</label>
+            <select id="placaTipo"><option value="">Seleccione tipo</option></select>
+          </div>
+          <div class="form-group">
+            <label for="placaDescripcion">Descripción</label>
+            <input type="text" id="placaDescripcion" placeholder="Ej. Camión de carga pesada">
+          </div>
+          <div class="form-group">
+            <label for="placaConsumo">Parámetro Consumo (km/gal)</label>
+            <input type="number" id="placaConsumo" placeholder="Ej. 8.5" step="0.1" min="0">
+          </div>
+          <div class="form-group">
+            <label for="placaTonelaje">Tonelaje (ton)</label>
+            <input type="number" id="placaTonelaje" placeholder="Ej. 12.5" step="0.1" min="0">
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button onclick="guardarPlaca()" class="btn-save">Guardar</button>
+          <button onclick="limpiarFormPlaca()" class="btn-cancel">Limpiar</button>
+        </div>
+      </div>
+      <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;">Placas registradas <span id="totalPlacas" style="font-size:0.85rem;font-weight:700;background:#c62828;color:#ffffff;padding:2px 10px;border-radius:20px;">0</span></div>
+      <div class="modal-table-wrapper">
+      <table class="modal-table">
+        <thead><tr>
+          <th>ID</th>
+          <th>Placa</th>
+          <th>Descripción</th>
+          <th>Tipo</th>
+          <th>Parámetro Consumo</th>
+          <th>Tonelaje</th>
+          <th style="min-width:160px;">Acciones</th>
+        </tr></thead>
+        <tbody id="tablaPlacas">
+          <tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Cargando…</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════
+       MODAL PROYECTOS
+  ══════════════════════════════ -->
+  <div id="modalProyecto" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>📋 Gestión de Proyectos</h3>
+        <span class="close" onclick="cerrarModal('modalProyecto')">×</span>
+      </div>
+      <div class="modal-form">
+        <h4>Agregar / Editar Proyecto</h4>
+        <input type="hidden" id="proyectoId">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="proyectoCodigo">Código de Proyecto</label>
+            <input type="text" id="proyectoCodigo" placeholder="Ej. PROY-001">
+          </div>
+          <div class="form-group">
+            <label for="proyectoNombre">Nombre del Proyecto</label>
+            <input type="text" id="proyectoNombre" placeholder="Ej. Proyecto Norte">
+          </div>
+          <div class="form-group">
+            <label for="proyectoKilometraje">Kilometraje (km)</label>
+            <input type="number" id="proyectoKilometraje" placeholder="Ej. 150" step="0.1" min="0">
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button onclick="guardarProyecto()" class="btn-save">Guardar</button>
+          <button onclick="limpiarFormProyecto()" class="btn-cancel">Limpiar</button>
+        </div>
+      </div>
+      <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;">Proyectos registrados <span id="totalProyectos" style="font-size:0.85rem;font-weight:700;background:#c62828;color:#ffffff;padding:2px 10px;border-radius:20px;">0</span></div>
+      <div class="modal-table-wrapper">
+      <table class="modal-table">
+        <thead><tr><th>ID</th><th>Código Proyecto</th><th>Nombre de Proyecto</th><th>Kilometraje</th><th>Acciones</th></tr></thead>
+        <tbody id="tablaProyectos">
+          <tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Cargando…</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════
+       MODAL EDITAR REGISTRO  ← NUEVO
+  ══════════════════════════════ -->
+  <div id="overlayEditar">
+    <div id="modalEditar" role="dialog" aria-modal="true" aria-labelledby="meTitulo">
+      <div class="me-head">
+        <div class="me-title" id="meTitulo">✏️ Editar Registro
+          <span class="me-badge" id="meNombrePlaca">—</span>
+        </div>
+        <button class="me-close" onclick="cerrarModalEditar()" title="Cerrar">×</button>
+      </div>
+      <div class="me-body">
+        <input type="hidden" id="meId">
+        <div class="me-grid">
+          <div class="me-field">
+            <label for="meKmActual">Kilometraje Actual</label>
+            <input type="number" id="meKmActual" placeholder="Ej. 121450" min="0">
+          </div>
+          <div class="me-field">
+            <label for="meGalones">Galones Cargados</label>
+            <input type="number" step="0.01" id="meGalones" placeholder="Ej. 25.5" min="0">
+          </div>
+        </div>
+        <div class="me-grid">
+          <div class="me-field">
+            <label for="meCombustible">Tipo de Combustible</label>
+            <select id="meCombustible"><option value="">— Seleccione tipo —</option></select>
+          </div>
+          <div class="me-field">
+            <label for="meVale">Número de Vale</label>
+            <input type="text" id="meVale" placeholder="Ej. VALE-001">
+          </div>
+        </div>
+        <div class="me-grid">
+          <div class="me-field">
+            <label for="meFactura">Número de Factura</label>
+            <input type="text" id="meFactura" placeholder="Ej. FAC-00123">
+          </div>
+          <div class="me-field">
+            <label for="meMonto">Monto (Q)</label>
+            <input type="number" step="0.01" id="meMonto" placeholder="Ej. 828.75" min="0">
+          </div>
+        </div>
+        <div class="me-grid" style="grid-template-columns:1fr;">
+          <div class="me-field">
+            <label for="mePilotoId">Piloto</label>
+            <select id="mePilotoId"><option value="">— Seleccione piloto —</option></select>
+          </div>
+        </div>
+        <div class="me-sep">📍 Destinos</div>
+        <div class="me-grid">
+          <div class="me-field">
+            <label for="meProyectoId">Proyecto / Destino Principal</label>
+            <select id="meProyectoId"><option value="">— Sin proyecto —</option></select>
+          </div>
+          <div class="me-field">
+            <label for="meDestino1Id">Destino 1</label>
+            <select id="meDestino1Id"><option value="">— Sin destino —</option></select>
+          </div>
+        </div>
+        <div class="me-grid">
+          <div class="me-field">
+            <label for="meDestino2Id">Destino 2</label>
+            <select id="meDestino2Id"><option value="">— Sin destino —</option></select>
+          </div>
+          <div class="me-field">
+            <label for="meDestino3Id">Destino 3</label>
+            <select id="meDestino3Id"><option value="">— Sin destino —</option></select>
+          </div>
+        </div>
+        <div class="me-grid">
+          <div class="me-field">
+            <label for="meDestino4Id">Destino 4</label>
+            <select id="meDestino4Id"><option value="">— Sin destino —</option></select>
+          </div>
+          <div class="me-field">
+            <label for="meDestino5Id">Destino 5</label>
+            <select id="meDestino5Id"><option value="">— Sin destino —</option></select>
+          </div>
+        </div>
+        <div class="me-grid" style="grid-template-columns:1fr;">
+          <div class="me-field">
+            <label for="meDestino6Id">Destino 6</label>
+            <select id="meDestino6Id"><option value="">— Sin destino —</option></select>
+          </div>
+        </div>
+        <div id="meAlerta" style="display:none;margin-top:12px;padding:10px 14px;border-radius:8px;font-size:0.87rem;font-weight:600;"></div>
+      </div>
+      <div class="me-foot">
+        <button class="me-btn-cancel" onclick="cerrarModalEditar()">Cancelar</button>
+        <button class="me-btn-save" id="meBtnGuardar" onclick="guardarEdicionRegistro()">💾 Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ══════════════════════════════
+       SCRIPTS INLINE
+  ══════════════════════════════ -->
+  <script>
+    /* ── Tipo de Ingreso ── */
+    function seleccionarTipoIngreso(fila, valor) {
+      document.querySelectorAll('.tipo-ingreso-tabla tbody tr').forEach(tr => tr.classList.remove('seleccionado'));
+      fila.classList.add('seleccionado');
+      const radio = fila.querySelector('input[type="radio"]');
+      if (radio) radio.checked = true;
+      if (typeof aplicarLogicaCamposPorTipoIngreso === 'function') {
+        aplicarLogicaCamposPorTipoIngreso(valor);
+      }
+    }
+    function limpiarTipoIngreso() {
+      document.querySelectorAll('.tipo-ingreso-tabla tbody tr').forEach(tr => tr.classList.remove('seleccionado'));
+      document.querySelectorAll('input[name="tipoIngreso"]').forEach(r => r.checked = false);
+    }
+    function getTipoIngreso() {
+      const radio = document.querySelector('input[name="tipoIngreso"]:checked');
+      return radio ? radio.value : null;
+    }
+
+        /* ══════════════════════════════
+       MODAL EDITAR REGISTRO — lógica
+    ══════════════════════════════ */
+    let _registroEditando = null;
+
+    function mostrarAlertaModal(msg, tipo) {
+      const el = document.getElementById('meAlerta');
+      el.textContent = msg;
+      el.style.display = 'block';
+      el.style.background = tipo === 'error' ? '#fee2e2' : '#dcfce7';
+      el.style.color      = tipo === 'error' ? '#b91c1c' : '#15803d';
+      el.style.border     = tipo === 'error' ? '1px solid #fca5a5' : '1px solid #86efac';
+    }
+    function ocultarAlertaModal() {
+      const el = document.getElementById('meAlerta');
+      if (el) el.style.display = 'none';
+    }
+
+    function llenarSelectModal(selectId, items, valorSeleccionado) {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      const primerOpt = sel.options[0].cloneNode(true);
+      sel.innerHTML = '';
+      sel.appendChild(primerOpt);
+      items.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value       = item.id;
+        opt.textContent = item.nombre || item.descripcion || ('ID ' + item.id);
+        if (String(item.id) === String(valorSeleccionado)) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function abrirModalEditar(reg) {
+      _registroEditando = reg;
+      ocultarAlertaModal();
+      document.getElementById('meNombrePlaca').textContent = reg.placa || 'Registro';
+      document.getElementById('meId').value       = reg.id            || '';
+      document.getElementById('meKmActual').value = reg.km_actual     != null ? reg.km_actual  : '';
+      document.getElementById('meGalones').value  = reg.galones       != null ? reg.galones     : '';
+      document.getElementById('meVale').value     = reg.numero_vale   || '';
+      document.getElementById('meFactura').value  = reg.numero_factura|| '';
+      document.getElementById('meMonto').value    = reg.monto         != null ? reg.monto       : '';
+
+      fetch('/catalogos')
+        .then(r => r.json())
+        .then(cat => {
+          llenarSelectModal('meCombustible', cat.tiposCombustible.map(t => ({id: t.id, nombre: t.descripcion})), reg.tipo_combustible_id);
+          llenarSelectModal('mePilotoId',   cat.pilotos.map(p => ({id: p.id, nombre: p.nombre})),               reg.piloto_id);
+          const pr = cat.proyectos.map(p => ({id: p.id, nombre: p.nombre}));
+          llenarSelectModal('meProyectoId', pr, reg.proyecto_id);
+          llenarSelectModal('meDestino1Id', pr, reg.destino_1_id);
+          llenarSelectModal('meDestino2Id', pr, reg.destino_2_id);
+          llenarSelectModal('meDestino3Id', pr, reg.destino_3_id);
+          llenarSelectModal('meDestino4Id', pr, reg.destino_4_id);
+          llenarSelectModal('meDestino5Id', pr, reg.destino_5_id);
+          llenarSelectModal('meDestino6Id', pr, reg.destino_6_id);
+        })
+        .catch(() => mostrarAlertaModal('No se pudieron cargar los catálogos.', 'error'));
+
+      document.getElementById('overlayEditar').classList.add('open');
+    }
+
+    function cerrarModalEditar() {
+      document.getElementById('overlayEditar').classList.remove('open');
+      _registroEditando = null;
+      ocultarAlertaModal();
+    }
+
+    async function guardarEdicionRegistro() {
+      if (!_registroEditando) return;
+      const id = document.getElementById('meId').value;
+      if (!id) { mostrarAlertaModal('No se puede identificar el registro.', 'error'); return; }
+      const btn = document.getElementById('meBtnGuardar');
+      btn.disabled = true; btn.textContent = '⏳ Guardando…';
+      ocultarAlertaModal();
+      const body = {
+        km_actual:           parseFloat(document.getElementById('meKmActual').value) || 0,
+        galones:             parseFloat(document.getElementById('meGalones').value)  || 0,
+        tipo_combustible_id: document.getElementById('meCombustible').value  || null,
+        numero_vale:         document.getElementById('meVale').value.trim()  || null,
+        numero_factura:      document.getElementById('meFactura').value.trim()|| null,
+        monto:               parseFloat(document.getElementById('meMonto').value)    || 0,
+        piloto_id:           document.getElementById('mePilotoId').value   || null,
+        proyecto_id:         document.getElementById('meProyectoId').value || null,
+        destino_1_id:        document.getElementById('meDestino1Id').value || null,
+        destino_2_id:        document.getElementById('meDestino2Id').value || null,
+        destino_3_id:        document.getElementById('meDestino3Id').value || null,
+        destino_4_id:        document.getElementById('meDestino4Id').value || null,
+        destino_5_id:        document.getElementById('meDestino5Id').value || null,
+        destino_6_id:        document.getElementById('meDestino6Id').value || null,
+      };
+      try {
+        const resp = await fetch('/registro/' + id, {
+          method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          mostrarAlertaModal(data.mensaje || 'Error al guardar.', 'error');
+        } else {
+          mostrarAlertaModal(data.mensaje || '✅ Cambios guardados.', 'ok');
+          setTimeout(() => { cerrarModalEditar(); if (typeof cargarRegistros === 'function') cargarRegistros(); }, 900);
+        }
+      } catch(err) {
+        mostrarAlertaModal('Error de conexión con el servidor.', 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = '💾 Guardar Cambios';
+      }
+    }
+
+    document.getElementById('overlayEditar').addEventListener('click', function(e) {
+      if (e.target === this) cerrarModalEditar();
+    });
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') cerrarModalEditar();
+    });
+  </script>
+
+  <!--
+    ⚠️ IMPORTANTE: cambia el src al nombre real de tu archivo JS.
+    Si tu archivo se llama script.js → <script src="script.js">
+    Si tu archivo se llama app.js    → <script src="app.js">
+  -->
+  <script src="script.js"></script>
+
+</body>
+</html>
