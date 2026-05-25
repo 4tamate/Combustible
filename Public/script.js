@@ -1,7 +1,7 @@
 // ===============================
 // CONFIGURACIÓN
 // ===============================
-const API_URL = 'http://192.227.100.210:3000';
+const API_URL = 'localhost:3000';
 
 let editingId = null;
 
