@@ -2962,9 +2962,40 @@ function renderPDFTableProyecto(doc, results, startY) {
         });
 
         // ── Banda de resumen por proyecto ──
+        // Distancia: suma acumulada de mitad de cada destino (2-6)
+        // Todos los destinos intermedios = km/2 (solo ida)
+        // Último destino con datos = km completo (ida y vuelta)
         const visitas    = filas.filter(r => r.tipo_ingreso === 'primer_ingreso').length;
         const kmProyecto = filas[0] && filas[0].proyecto_kilometraje != null ? Number(filas[0].proyecto_kilometraje) : 0;
-        const distTotal  = kmProyecto * visitas;
+        let distTotal    = 0;
+
+        filas.filter(r => r.tipo_ingreso === 'primer_ingreso').forEach(row => {
+            // Recoger destinos 2 al 6 con km válidos
+            const destKms = [
+                Number(row.destino_2_km) || 0,
+                Number(row.destino_3_km) || 0,
+                Number(row.destino_4_km) || 0,
+                Number(row.destino_5_km) || 0,
+                Number(row.destino_6_km) || 0,
+            ].filter(k => k > 0);
+
+            if (destKms.length === 0) {
+                // Solo punto A → B: usar km del proyecto completo (ya es ida y vuelta)
+                distTotal += kmProyecto;
+            } else {
+                // Intermedios = km/2, último = km completo
+                let suma = 0;
+                destKms.forEach((km, idx) => {
+                    if (idx < destKms.length - 1) {
+                        suma += km / 2; // solo ida
+                    } else {
+                        suma += km;     // ida y vuelta (último destino)
+                    }
+                });
+                distTotal += suma;
+            }
+        });
+
         const galTotal   = filas
             .filter(r => r.tipo_ingreso !== 'primer_ingreso')
             .reduce((s, r) => s + (Number(r.galones_consumidos ?? r.galones ?? 0) || 0), 0);
