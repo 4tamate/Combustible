@@ -1278,12 +1278,21 @@ function cargarDatosVehiculo(placa) {
 // HABILITAR/DESHABILITAR CAMPOS
 // ===============================
 function habilitarCamposVehiculo(habilitar) {
+    const tipoActual = getTipoIngreso();
+    const esIntermedio = tipoActual === 'ingreso_intermedio' || 
+                         tipoActual === 'ultimo_ingreso' || 
+                         tipoActual === 'ingreso_adicional';
+
     const idsCampos = ["kmActual", "galones", "tipoCombustible"];
     idsCampos.forEach(id => {
         const campo = document.getElementById(id);
         if (campo) {
             campo.disabled = !habilitar;
-            if (!habilitar) campo.value = '';
+            // No limpiar galones ni tipo combustible en ingreso intermedio/ultimo
+            // ya que cargarDatosDesdeUltimoRegistro los cargará correctamente
+            if (!habilitar && !(esIntermedio && (id === 'galones' || id === 'tipoCombustible'))) {
+                campo.value = '';
+            }
         }
     });
 
