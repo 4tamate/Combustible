@@ -2127,6 +2127,7 @@ app.post('/registro', (req, res) => {
         numeroVale, numeroFactura,
         montoQuetzales,
         recorridoEstimado,
+        fechaIngreso,
         tipoIngreso,
         usuarioId,
         destino1, destino2, destino3,
@@ -2183,11 +2184,12 @@ app.post('/registro', (req, res) => {
                                  galones, tipo_combustible_id, rendimiento,
                                  numero_vale, numero_factura, monto,
                                  recorrido_estimado,
+                                 fecha_ingreso,
                                  usuario_id,
                                  tipo_ingreso,
                                  destino_1_id, destino_2_id, destino_3_id,
                                  destino_4_id, destino_5_id, destino_6_id)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         `;
                         values = [
                             parseInt(placaId),
@@ -2203,6 +2205,7 @@ app.post('/registro', (req, res) => {
                             numeroFactura  || null,
                             parseFloat(montoQuetzales || 0),
                             recorridoEstimado ? parseInt(recorridoEstimado) : null,
+                            fechaIngreso   || null,
                             usuarioId      ? parseInt(usuarioId) : null,
                             tipoIngreso    || null,
                             destino1 ? parseInt(destino1) : null,
@@ -2220,11 +2223,12 @@ app.post('/registro', (req, res) => {
                                  galones, tipo_combustible_id, rendimiento,
                                  numero_vale, monto,
                                  recorrido_estimado,
+                                 fecha_ingreso,
                                  usuario_id,
                                  tipo_ingreso,
                                  destino_1_id, destino_2_id, destino_3_id,
                                  destino_4_id, destino_5_id, destino_6_id)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         `;
                         values = [
                             parseInt(placaId),
@@ -2239,6 +2243,7 @@ app.post('/registro', (req, res) => {
                             numeroVale  || null,
                             parseFloat(montoQuetzales || 0),
                             recorridoEstimado ? parseInt(recorridoEstimado) : null,
+                            fechaIngreso || null,
                             usuarioId   ? parseInt(usuarioId) : null,
                             tipoIngreso || null,
                             destino1 ? parseInt(destino1) : null,
@@ -2256,6 +2261,7 @@ app.post('/registro', (req, res) => {
                                  galones, tipo_combustible_id, rendimiento,
                                  numero_vale, monto,
                                  recorrido_estimado,
+                                 fecha_ingreso,
                                  usuario_id,
                                  destino_1_id, destino_2_id, destino_3_id,
                                  destino_4_id, destino_5_id, destino_6_id)
@@ -2274,6 +2280,7 @@ app.post('/registro', (req, res) => {
                             numeroVale  || null,
                             parseFloat(montoQuetzales || 0),
                             recorridoEstimado ? parseInt(recorridoEstimado) : null,
+                            fechaIngreso ? fechaIngreso : null,
                             usuarioId   ? parseInt(usuarioId) : null,
                             destino1 ? parseInt(destino1) : null,
                             destino2 ? parseInt(destino2) : null,

@@ -53,78 +53,6 @@ function seleccionarTipoIngreso(fila, valor) {
 
 // ── Verificar si ya hay un primer ingreso abierto para la placa ──
 // Se llama cuando se selecciona una placa
-// ===============================
-// TERMINAR RECORRIDO
-// ===============================
-function terminarRecorrido() {
-    const placaVal   = document.getElementById('placa')?.value;
-    const usuarioId  = sessionStorage.getItem('usuarioId');
-    if (!placaVal) { alert('❌ Seleccione un vehículo primero.'); return; }
-
-    fetch(`${API_URL}/registros`)
-        .then(res => res.json())
-        .then(data => {
-            const registrosPlaca = data
-                .filter(r => r.placa === placaVal)
-                .sort((a, b) => b.id - a.id);
-
-            // Analizar estado del ciclo
-            let cicloAbierto = false;
-            for (const r of registrosPlaca) {
-                if (r.tipo_ingreso === 'ultimo_ingreso' || r.tipo_ingreso === 'ingreso_adicional') { cicloAbierto = false; break; }
-                if (r.tipo_ingreso === 'primer_ingreso') { cicloAbierto = true; break; }
-            }
-
-            if (!cicloAbierto) {
-                alert(`⚠️ La placa ${placaVal} no tiene un recorrido abierto.\nDebe hacer un Primer Ingreso antes de terminar.`);
-                return;
-            }
-
-            // ── Cerrar ciclo automáticamente desde cualquier ingreso ──
-            if (cicloAbierto) {
-                if (!confirm(`¿Desea terminar el recorrido de la placa ${placaVal}?\nSe cerrará automáticamente con el último km registrado.`)) return;
-
-                // Deshabilitar botón guardar y limpiar formulario ANTES del POST
-                // para evitar que el usuario guarde el ingreso intermedio actual por error
-                const btnGuardar = document.querySelector('button[onclick="guardar()"]');
-                if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = '⏳ Terminando...'; }
-                document.querySelectorAll('#tablaTipoIngreso tr').forEach(f => f.classList.remove('seleccionado'));
-                document.querySelectorAll('#tablaTipoIngreso input[type=radio]').forEach(r => { r.checked = false; });
-                limpiarTodosLosDatos();
-
-                fetch(`${API_URL}/terminar-recorrido`, {
-                    method:  'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body:    JSON.stringify({ placa: placaVal, usuarioId })
-                })
-                .then(res => res.json())
-                .then(result => {
-                    if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = 'Guardar Registro'; }
-                    if (result.mensaje && result.mensaje.includes('✅')) {
-                        alert(`✅ Recorrido de ${placaVal} terminado correctamente.`);
-                        const selectPlaca = document.getElementById('placa');
-                        if (selectPlaca) {
-                            selectPlaca.value = '';
-                            const displayPlaca = document.querySelector('.searchable-display');
-                            if (displayPlaca) displayPlaca.textContent = '— Seleccione un vehículo —';
-                        }
-                        aplicarLogicaCamposPorTipoIngreso(null);
-                        cargarRegistros();
-                    } else {
-                        alert(`❌ ${result.mensaje}`);
-                    }
-                })
-                .catch(() => {
-                    if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = 'Guardar Registro'; }
-                    alert('Error al terminar el recorrido.');
-                });
-                return;
-            }
-
-        })
-        .catch(() => alert('Error al verificar el estado del recorrido.'));
-}
-
 function verificarPrimerIngresoAbierto(placaVal) {
     if (!placaVal) {
         desbloquearFilaPrimerIngreso();
@@ -142,8 +70,7 @@ function verificarPrimerIngresoAbierto(placaVal) {
             // Ignorar registros NULL, buscar si el último ciclo válido tiene primer_ingreso sin ultimo_ingreso
             let tienePrimeroAbierto = false;
             for (const r of registrosPlaca) {
-                // Ciclo cerrado con 3° Último o 4° Adicional (ambos son cierre válido)
-                if (r.tipo_ingreso === 'ultimo_ingreso' || r.tipo_ingreso === 'ingreso_adicional') { tienePrimeroAbierto = false; break; }
+                if (r.tipo_ingreso === 'ultimo_ingreso') { tienePrimeroAbierto = false; break; }
                 if (r.tipo_ingreso === 'primer_ingreso') { tienePrimeroAbierto = true; break; }
                 // tipo_ingreso === null o ingreso_intermedio → continuar buscando
             }
@@ -180,7 +107,7 @@ function bloquearFilaPrimerIngreso(placaVal) {
 
     mostrarAvisoTipoIngreso(
         `🔒 La opción <strong>Primer Ingreso</strong> está bloqueada para la placa <strong>${placaVal}</strong> porque ya tiene un ciclo abierto. ` +
-        `Debe registrar un <strong>3° Último Ingreso</strong> (o un 4° Adicional) antes de iniciar un nuevo ciclo.`
+        `Debe registrar un <strong>Último Ingreso</strong> antes de iniciar un nuevo ciclo.`
     );
 }
 
@@ -382,41 +309,23 @@ function aplicarLogicaCamposPorTipoIngreso(tipo) {
 
         desbloquearDestinos();
 
-        // ── kmInicial: bloqueado igual que kmActual en primer_ingreso ──
-        const campoKmInicialP = document.getElementById("kmInicial");
-        if (campoKmInicialP) {
-            campoKmInicialP.readOnly = true;
-            campoKmInicialP.disabled = false;
-            campoKmInicialP.classList.add('km-bloqueado');
-            campoKmInicialP.style.opacity = '1';
-        }
-
         const campoKmActualP = document.getElementById("kmActual");
         if (campoKmActualP) {
-            campoKmActualP.readOnly = true;
-            campoKmActualP.disabled = false;
-            campoKmActualP.classList.add('km-bloqueado');
-            campoKmActualP.style.opacity = '1';
-            // Sincronizar valor: leer de kmInicial si ya tiene valor
-            const kmInicialVal = document.getElementById("kmInicial")?.value;
-            if (kmInicialVal !== undefined && kmInicialVal !== '') {
-                campoKmActualP.value = kmInicialVal;
-            } else {
-                const placaVal = document.getElementById("placa")?.value;
-                if (placaVal) {
-                    fetch(`${API_URL}/ultimo-km/${placaVal}`)
-                        .then(r => r.json())
-                        .then(data => {
-                            const km = data.km !== null ? data.km : 0;
-                            if (campoKmInicialP) {
-                                campoKmInicialP.value = km;
-                                campoKmInicialP.readOnly = true;
-                                campoKmInicialP.classList.add('km-bloqueado');
-                            }
-                            campoKmActualP.value = km;
-                        })
-                        .catch(() => {});
-                }
+            // Bloqueado en primer ingreso: muestra el valor pero no se puede editar
+            campoKmActualP.readOnly              = true;
+            campoKmActualP.disabled              = false;
+            campoKmActualP.style.backgroundColor = '#061928';
+            campoKmActualP.style.opacity         = '1';
+            campoKmActualP.style.cursor          = 'not-allowed';
+            // Cargar el último km si hay placa seleccionada y el campo está vacío
+            const placaVal = document.getElementById("placa")?.value;
+            if (placaVal) {
+                fetch(`${API_URL}/ultimo-km/${placaVal}`)
+                    .then(r => r.json())
+                    .then(data => {
+                        campoKmActualP.value = data.km > 0 ? data.km : '';
+                    })
+                    .catch(() => {});
             }
         }
         const campoGalonesP = document.getElementById("galones");
@@ -445,7 +354,7 @@ function aplicarLogicaCamposPorTipoIngreso(tipo) {
         desbloquearPiloto();
         desbloquearFormulario();
 
-    } else if (tipo === 'ingreso_intermedio' || tipo === 'ultimo_ingreso' || tipo === 'ingreso_adicional') {
+    } else if (tipo === 'ingreso_intermedio' || tipo === 'ultimo_ingreso') {
         campoFactura.disabled              = false;
         campoFactura.style.backgroundColor = '';
         campoFactura.style.opacity         = '1';
@@ -472,14 +381,12 @@ function aplicarLogicaCamposPorTipoIngreso(tipo) {
         // Habilitar km actual como editable
         const campoKmActual = document.getElementById("kmActual");
         if (campoKmActual) {
-            campoKmActual.disabled = false;
-            campoKmActual.readOnly = false;
-            campoKmActual.classList.remove('km-bloqueado');
-            campoKmActual.style.opacity = '1';
+            campoKmActual.disabled              = false;
+            campoKmActual.readOnly              = false;
+            campoKmActual.style.backgroundColor = '';
+            campoKmActual.style.opacity         = '1';
+            campoKmActual.style.cursor          = '';
         }
-        // Desbloquear kmInicial también
-        const campoKmInicialX = document.getElementById("kmInicial");
-        if (campoKmInicialX) campoKmInicialX.classList.remove('km-bloqueado');
         const campoGalones = document.getElementById("galones");
         if (campoGalones) {
             campoGalones.disabled              = false;
@@ -662,32 +569,27 @@ function cargarDatosDesdeUltimoRegistro() {
 
             desbloquearFormulario();
 
-            // ── 2. km_actual: tomar del registro más reciente con km válido ──
+            // ── 2. km_actual, galones y tipo combustible: editables ──
             const conGalones = registrosPlaca.filter(r =>
-                (r.tipo_ingreso === 'primer_ingreso' || r.tipo_ingreso === 'ingreso_intermedio' ||
-                 r.tipo_ingreso === 'ultimo_ingreso'  || r.tipo_ingreso === 'ingreso_adicional') &&
+                (r.tipo_ingreso === 'primer_ingreso' || r.tipo_ingreso === 'ingreso_intermedio') &&
                 r.galones && Number(r.galones) > 0
             );
-            const conKm = registrosPlaca.filter(r => r.km_actual != null);
-            const ultimoConKm = conKm.length > 0 ? conKm[0] : null;
 
-            if (ultimoConKm) {
+            if (conGalones.length > 0) {
+                const ultimo = conGalones[0]; // orden DESC → más reciente primero
+
                 const campoKmActual = document.getElementById("kmActual");
                 if (campoKmActual) {
                     campoKmActual.disabled              = false;
                     campoKmActual.readOnly              = false;
-                    campoKmActual.value                 = ultimoConKm.km_actual;
+                    campoKmActual.value                 = ultimo.km_actual;
                     campoKmActual.style.backgroundColor = '';
                     campoKmActual.style.opacity         = '1';
                     campoKmActual.style.cursor          = '';
                     campoKmActual.removeAttribute('disabled');
                     campoKmActual.removeAttribute('readonly');
                 }
-            }
 
-            // Galones y tipo combustible: del último registro que tenga galones
-            if (conGalones.length > 0) {
-                const ultimo = conGalones[0];
                 const campoGalones = document.getElementById("galones");
                 if (campoGalones) {
                     campoGalones.disabled              = false;
@@ -780,8 +682,7 @@ function formatearTipoIngreso(valor) {
     const mapa = {
         'primer_ingreso':     '1° Primer Ingreso',
         'ingreso_intermedio': '2° Ingreso Intermedio',
-        'ultimo_ingreso':     '3° Ultimo Ingreso',
-        'ingreso_adicional':  '4° Ingreso Adicional'
+        'ultimo_ingreso':     '3° Ultimo Ingreso'
     };
     return mapa[valor] || valor;
 }
@@ -791,10 +692,8 @@ function formatearTipoIngreso(valor) {
 // ===============================
 document.addEventListener("DOMContentLoaded", function () {
     cargarCatalogos();
-
     cargarPilotosSelectFiltro();
     cargarPlacasSelectGerencia();
-    cargarSelectsProyecto();
     testearConexion();
 
     aplicarLogicaCamposPorTipoIngreso(null);
@@ -803,7 +702,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const tipo = getTipoIngreso();
         cargarDatosVehiculo(this.value);
         verificarPrimerIngresoAbierto(this.value);
-        if (tipo === 'ingreso_intermedio' || tipo === 'ultimo_ingreso' || tipo === 'ingreso_adicional') {
+        if (tipo === 'ingreso_intermedio' || tipo === 'ultimo_ingreso') {
             setTimeout(() => cargarDatosDesdeUltimoRegistro(), 400);
         }
     });
@@ -895,8 +794,6 @@ function cargarPilotos() {
                     </td>`;
                 tbody.appendChild(fila);
             });
-            const spanP = document.getElementById('totalPilotos');
-            if (spanP) spanP.textContent = data.length;
         })
         .catch(err => console.error('Error cargando pilotos:', err));
 }
@@ -965,7 +862,7 @@ function cargarPlacas() {
             if (!tbody) return;
             tbody.innerHTML = '';
             if (data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No hay placas registradas</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">No hay placas registradas</td></tr>';
                 return;
             }
             data.forEach(placa => {
@@ -973,34 +870,23 @@ function cargarPlacas() {
                 fila.innerHTML = `
                     <td>${placa.id}</td>
                     <td>${placa.numero}</td>
-                    <td>${placa.descripcion || '—'}</td>
                     <td>${placa.tipo_nombre || 'N/A'}</td>
-                    <td>${placa.consumo_estimado != null ? placa.consumo_estimado : '—'}</td>
-                    <td>${placa.tonelaje != null ? placa.tonelaje : '—'}</td>
                     <td class="acciones-cell">
                         <button onclick="editarPlaca(${placa.id})" class="btn-edit">✏️ Editar</button>
                         <button onclick="eliminarPlaca(${placa.id})" class="btn-delete">🗑️ Eliminar</button>
                     </td>`;
                 tbody.appendChild(fila);
             });
-            const spanPl = document.getElementById('totalPlacas');
-            if (spanPl) spanPl.textContent = data.length;
         });
 }
 
 function guardarPlaca() {
-    const numero      = document.getElementById('placaNumero').value.trim();
-    const tipo_id     = document.getElementById('placaTipo').value;
-    const descripcion = document.getElementById('placaDescripcion').value.trim() || null;
-    const consumo     = document.getElementById('placaConsumo').value;
-    const tonelaje    = document.getElementById('placaTonelaje').value;
+    const numero  = document.getElementById('placaNumero').value;
+    const tipo_id = document.getElementById('placaTipo').value;
     if (!numero || !tipo_id) { alert('❌ El número de placa y el tipo son requeridos'); return; }
     const url    = editingId ? `${API_URL}/placas/${editingId}` : `${API_URL}/placas`;
     const method = editingId ? 'PUT' : 'POST';
-    const body   = { numero, tipo_id: parseInt(tipo_id), descripcion,
-                     consumo_estimado: consumo ? parseFloat(consumo) : null,
-                     tonelaje: tonelaje ? parseFloat(tonelaje) : null };
-    fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numero, tipo_id: parseInt(tipo_id) }) })
         .then(res => res.json().then(data => ({ ok: res.ok, data })))
         .then(({ ok, data }) => {
             alert(data.mensaje || (ok ? '✅ Guardado' : '❌ Error'));
@@ -1015,16 +901,10 @@ function editarPlaca(id) {
     fetch(`${API_URL}/placas/${id}`)
         .then(res => res.json())
         .then(placa => {
-            document.getElementById('placaId').value          = placa.id;
-            document.getElementById('placaNumero').value      = placa.numero;
-            document.getElementById('placaTipo').value        = placa.tipo_id;
-            document.getElementById('placaDescripcion').value = placa.descripcion || '';
-            document.getElementById('placaConsumo').value     = placa.consumo_estimado != null ? placa.consumo_estimado : '';
-            document.getElementById('placaTonelaje').value    = placa.tonelaje != null ? placa.tonelaje : '';
+            document.getElementById('placaId').value     = placa.id;
+            document.getElementById('placaNumero').value = placa.numero;
+            document.getElementById('placaTipo').value   = placa.tipo_id;
             editingId = id;
-            // Scroll al formulario para que el usuario vea los campos cargados
-            const form = document.querySelector('#modalPlaca .modal-form');
-            if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
 }
 
@@ -1041,12 +921,9 @@ function eliminarPlaca(id) {
 }
 
 function limpiarFormPlaca() {
-    document.getElementById('placaId').value          = '';
-    document.getElementById('placaNumero').value      = '';
-    document.getElementById('placaTipo').value        = '';
-    document.getElementById('placaDescripcion').value = '';
-    document.getElementById('placaConsumo').value     = '';
-    document.getElementById('placaTonelaje').value    = '';
+    document.getElementById('placaId').value     = '';
+    document.getElementById('placaNumero').value = '';
+    document.getElementById('placaTipo').value   = '';
     editingId = null;
 }
 
@@ -1070,29 +947,23 @@ function cargarProyectos() {
                     <td>${proyecto.id}</td>
                     <td>${proyecto.codigo_proyecto || '—'}</td>
                     <td>${proyecto.nombre}</td>
-                    <td>${proyecto.kilometraje != null ? proyecto.kilometraje + ' km' : '—'}</td>
                     <td class="acciones-cell">
                         <button onclick="editarProyecto(${proyecto.id})" class="btn-edit">✏️ Editar</button>
                         <button onclick="eliminarProyecto(${proyecto.id})" class="btn-delete">🗑️ Eliminar</button>
                     </td>`;
                 tbody.appendChild(fila);
             });
-            const spanPr = document.getElementById('totalProyectos');
-            if (spanPr) spanPr.textContent = data.length;
         });
 }
 
 function guardarProyecto() {
-    const codigo      = document.getElementById('proyectoCodigo').value.trim();
-    const nombre      = document.getElementById('proyectoNombre').value.trim();
-    const kilometraje = document.getElementById('proyectoKilometraje').value;
+    const codigo = document.getElementById('proyectoCodigo').value.trim();
+    const nombre = document.getElementById('proyectoNombre').value.trim();
     if (!codigo) { alert('❌ El código del proyecto es requerido'); return; }
     if (!nombre) { alert('❌ El nombre del proyecto es requerido'); return; }
     const url    = editingId ? `${API_URL}/proyectos/${editingId}` : `${API_URL}/proyectos`;
     const method = editingId ? 'PUT' : 'POST';
-    const body   = { codigo_proyecto: codigo, nombre,
-                     kilometraje: kilometraje ? parseFloat(kilometraje) : null };
-    fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codigo_proyecto: codigo, nombre }) })
         .then(res => res.json().then(data => ({ ok: res.ok, data })))
         .then(({ ok, data }) => {
             alert(data.mensaje || (ok ? '✅ Guardado' : '❌ Error'));
@@ -1107,13 +978,10 @@ function editarProyecto(id) {
     fetch(`${API_URL}/proyectos/${id}`)
         .then(res => res.json())
         .then(proyecto => {
-            document.getElementById('proyectoId').value          = proyecto.id;
-            document.getElementById('proyectoCodigo').value      = proyecto.codigo_proyecto || '';
-            document.getElementById('proyectoNombre').value      = proyecto.nombre;
-            document.getElementById('proyectoKilometraje').value = proyecto.kilometraje != null ? proyecto.kilometraje : '';
+            document.getElementById('proyectoId').value     = proyecto.id;
+            document.getElementById('proyectoCodigo').value = proyecto.codigo_proyecto || '';
+            document.getElementById('proyectoNombre').value = proyecto.nombre;
             editingId = id;
-            const form = document.querySelector('#modalProyecto .modal-form');
-            if (form) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
 }
 
@@ -1128,9 +996,8 @@ function eliminarProyecto(id) {
 }
 
 function limpiarFormProyecto() {
-    document.getElementById('proyectoId').value          = '';
-    document.getElementById('proyectoCodigo').value      = '';
-    document.getElementById('proyectoKilometraje').value = '';
+    document.getElementById('proyectoId').value     = '';
+    document.getElementById('proyectoCodigo').value = '';
     document.getElementById('proyectoNombre').value = '';
     editingId = null;
 }
@@ -1365,41 +1232,28 @@ function cargarDatosVehiculo(placa) {
     fetch(`${API_URL}/ultimo-km/${placa}`)
         .then(res => res.json())
         .then(data => {
-            const kmInicial  = document.getElementById("kmInicial");
-            const tipoActual = getTipoIngreso();
-
-            const kmPrevio = data.km; // null = placa nueva, número = km real
-
-            if (tipoActual === 'primer_ingreso') {
-                // Bloqueado igual que kmActual — muestra el último km registrado
-                kmInicial.value                 = kmPrevio !== null ? kmPrevio : 0;
-                kmInicial.readOnly = true;
-                kmInicial.disabled = false;
-                kmInicial.classList.add('km-bloqueado');
-                kmInicial.style.opacity = '1';
-            } else if (kmPrevio !== null) {
-                // Otros tipos: bloqueado con el último km guardado
-                kmInicial.value = kmPrevio;
-                kmInicial.readOnly = true;
-                kmInicial.disabled = false;
-                kmInicial.classList.add('km-bloqueado');
-                kmInicial.style.opacity = '1';
+            const kmInicial = document.getElementById("kmInicial");
+            if (data.km > 0) {
+                kmInicial.value                 = data.km;
+                kmInicial.readOnly              = true;
+                kmInicial.style.backgroundColor = '#f0f0f0';
             } else {
-                // Placa nueva sin registros — editable
                 kmInicial.value                 = '';
                 kmInicial.readOnly              = false;
-                kmInicial.classList.remove('km-bloqueado');
                 kmInicial.style.backgroundColor = '';
             }
 
-            // ✅ kmActual en primer_ingreso = mismo valor que kmInicial
+            // ✅ Pre-llenar kmActual solo en primer_ingreso
             const campoKmActual = document.getElementById("kmActual");
+            const tipoActual = getTipoIngreso();
             if (campoKmActual && tipoActual === 'primer_ingreso') {
-                campoKmActual.value                 = kmInicial.value;
-                campoKmActual.readOnly = true;
-                campoKmActual.disabled = false;
-                campoKmActual.classList.add('km-bloqueado');
-                campoKmActual.style.opacity = '1';
+                // Mostrar el km como referencia pero bloqueado
+                campoKmActual.value                 = data.km > 0 ? data.km : '';
+                campoKmActual.readOnly              = true;
+                campoKmActual.disabled              = false;
+                campoKmActual.style.backgroundColor = '#e8f4fd';
+                campoKmActual.style.opacity         = '1';
+                campoKmActual.style.cursor          = 'not-allowed';
             }
 
             habilitarCamposVehiculo(true);
@@ -1523,6 +1377,7 @@ function guardar() {
     const campoMonto        = document.getElementById("montoQuetzales");
     const monto             = campoMonto ? campoMonto.value : '0';
     const recorridoEstimado = document.getElementById("recorridoEstimado")?.value || null;
+    const fechaIngreso      = document.getElementById("fechaIngreso")?.value       || null;
 
     const tipoIngreso = getTipoIngreso();
 
@@ -1538,8 +1393,9 @@ function guardar() {
     const destino6 = null;
 
     if (!placaVal)  return alert("❌ Por favor seleccione un vehículo");
-    if (!kmInicial && kmInicial !== '0') return alert("❌ El kilometraje inicial es requerido");
-    if (!kmActual  && kmActual  !== '0') return alert("❌ Por favor ingrese el kilometraje actual");
+    if (!tipo_id)   return alert("❌ Error: El vehículo no tiene tipo asignado");
+    if (!kmInicial) return alert("❌ El kilometraje inicial es requerido");
+    if (!kmActual)  return alert("❌ Por favor ingrese el kilometraje actual");
 
 
     if (!tipoIngreso)
@@ -1564,6 +1420,7 @@ function guardar() {
         numeroFactura:       facturaIngresada || null,
         montoQuetzales:      parseFloat(monto) || 0,
         recorridoEstimado:   recorridoEstimado ? parseInt(recorridoEstimado) : null,
+        fechaIngreso:        fechaIngreso || null,
         tipoIngreso,
         usuarioId:           parseInt(sessionStorage.getItem("usuarioId")) || null,
         destino1, destino2, destino3, destino4, destino5, destino6
@@ -1677,11 +1534,13 @@ function cargarRegistros() {
     fetch(`${API_URL}/registros`)
         .then(res => res.json())
         .then(data => {
-            // Guardar todos los registros para el buscador
             window._todosLosRegistros = data || [];
             renderTablaRegistros(window._todosLosRegistros);
         })
-        .catch(err => console.error('Error cargando registros:', err));
+        .catch(() => {
+            document.getElementById("tablaRegistros").innerHTML =
+                '<tr><td colspan="14" style="text-align:center;color:red;padding:20px;">❌ Error al cargar los registros</td></tr>';
+        });
 }
 
 function filtrarTablaRegistros() {
@@ -1740,6 +1599,8 @@ function renderTablaRegistros(data) {
                 `;
                 tabla.appendChild(fila);
             });
+                tabla.appendChild(fila);
+            });
 }
 
 // ===============================
@@ -1784,38 +1645,6 @@ function aplicarFiltrosYGenerarExcel() {
             window.open(`${API_URL}/informe-excel-filtros?${params.join('&')}`, '_blank');
         })
         .catch(() => alert("Error al verificar registros"));
-}
-
-function aplicarFiltrosYGenerarPDF3() {
-    const filtros = obtenerFiltros();
-    const params  = [];
-    if (filtros.placa)       params.push(`placa=${encodeURIComponent(filtros.placa)}`);
-    if (filtros.fechaInicio) params.push(`fechaInicio=${filtros.fechaInicio}`);
-    if (filtros.fechaFin)    params.push(`fechaFin=${filtros.fechaFin}`);
-    if (filtros.diaSemana)   params.push(`diaSemana=${filtros.diaSemana}`);
-    fetch(`${API_URL}/verificar-registros-filtros?${params.join('&')}`)
-        .then(res => res.json())
-        .then(data => {
-            if (data.cantidad === 0) { alert('⚠️ No hay registros con esos filtros'); return; }
-            window.open(`${API_URL}/informe-pdf-filtros-v3?${params.join('&')}`, '_blank');
-        })
-        .catch(() => alert('Error al verificar registros'));
-}
-
-function aplicarFiltrosYGenerarPDF2() {
-    const filtros = obtenerFiltros();
-    const params  = [];
-    if (filtros.placa)       params.push(`placa=${encodeURIComponent(filtros.placa)}`);
-    if (filtros.fechaInicio) params.push(`fechaInicio=${filtros.fechaInicio}`);
-    if (filtros.fechaFin)    params.push(`fechaFin=${filtros.fechaFin}`);
-    if (filtros.diaSemana)   params.push(`diaSemana=${filtros.diaSemana}`);
-    fetch(`${API_URL}/verificar-registros-filtros?${params.join('&')}`)
-        .then(res => res.json())
-        .then(data => {
-            if (data.cantidad === 0) { alert('⚠️ No hay registros con esos filtros'); return; }
-            window.open(`${API_URL}/informe-pdf-filtros-v2?${params.join('&')}`, '_blank');
-        })
-        .catch(() => alert('Error al verificar registros'));
 }
 
 function limpiarFiltros() {
@@ -1940,6 +1769,9 @@ function limpiarTodosLosDatos() {
     const campoMonto = document.getElementById("montoQuetzales");
     if (campoMonto) { campoMonto.value = ''; campoMonto.disabled = false; campoMonto.style.backgroundColor = ''; }
 
+    const campoFecha = document.getElementById("fechaIngreso");
+    if (campoFecha) campoFecha.value = '';
+
     const campoRecorrido = document.getElementById("recorridoEstimado");
     if (campoRecorrido) {
         campoRecorrido.value              = '';
@@ -1968,6 +1800,9 @@ function reiniciarFormulario() {
 
     const campoMonto = document.getElementById("montoQuetzales");
     if (campoMonto) { campoMonto.value = ''; campoMonto.disabled = false; campoMonto.style.backgroundColor = ''; }
+
+    const campoFechaR = document.getElementById("fechaIngreso");
+    if (campoFechaR) campoFechaR.value = '';
 
     const campoRecorrido = document.getElementById("recorridoEstimado");
     if (campoRecorrido) {
@@ -2035,76 +1870,6 @@ function generarReporteGerenciaExcel() {
 
 function limpiarFiltrosGerencia() {
     ["filtroGerenciaPlaca", "filtroGerenciaFechaInicio", "filtroGerenciaFechaFin"]
-        .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-}
-
-// ===============================
-// REPORTE POR PROYECTO
-// ===============================
-function cargarSelectsProyecto() {
-    fetch(`${API_URL}/catalogos`)
-        .then(res => res.json())
-        .then(data => {
-            // Placas
-            const selPlaca = document.getElementById('filtroProyectoPlaca');
-            if (selPlaca) {
-                selPlaca.innerHTML = '<option value="">Todas las placas</option>';
-                (data.placas || []).forEach(p => {
-                    selPlaca.innerHTML += `<option value="${p.numero}">${p.numero}</option>`;
-                });
-            }
-            // Proyectos
-            const selProy = document.getElementById('filtroProyecto');
-            if (selProy) {
-                selProy.innerHTML = '<option value="">Todos los proyectos</option>';
-                (data.proyectos || []).forEach(p => {
-                    selProy.innerHTML += `<option value="${p.id}">${p.codigo_proyecto ? p.codigo_proyecto + ' — ' : ''}${p.nombre}</option>`;
-                });
-            }
-        })
-        .catch(err => console.error('Error cargando selects proyecto:', err));
-}
-
-function generarReporteProyectoPDF() {
-    const params = obtenerFiltrosProyecto();
-    fetch(`${API_URL}/verificar-registros-filtros?${params}`)
-        .then(res => res.json())
-        .then(data => {
-            if (data.cantidad === 0) { alert('⚠️ No hay registros con esos filtros'); return; }
-            window.open(`${API_URL}/reporte-proyecto-pdf?${params}`, '_blank');
-        })
-        .catch(() => alert('Error al verificar registros'));
-}
-
-function generarReporteProyectoExcel() {
-    const params = obtenerFiltrosProyecto();
-    fetch(`${API_URL}/verificar-registros-filtros?${params}`)
-        .then(res => res.json())
-        .then(data => {
-            if (data.cantidad === 0) { alert('⚠️ No hay registros con esos filtros'); return; }
-            window.open(`${API_URL}/reporte-proyecto-excel?${params}`, '_blank');
-        })
-        .catch(() => alert('Error al verificar registros'));
-}
-
-function obtenerFiltrosProyecto() {
-    const params = [];
-    const placa      = document.getElementById('filtroProyectoPlaca')?.value;
-    const proyecto   = document.getElementById('filtroProyecto')?.value;
-    const fechaInicio= document.getElementById('filtroProyectoFechaInicio')?.value;
-    const fechaFin   = document.getElementById('filtroProyectoFechaFin')?.value;
-    const dia        = document.getElementById('filtroProyectoDia')?.value;
-    if (placa)       params.push(`placa=${encodeURIComponent(placa)}`);
-    if (proyecto)    params.push(`proyecto_id=${encodeURIComponent(proyecto)}`);
-    if (fechaInicio) params.push(`fechaInicio=${fechaInicio}`);
-    if (fechaFin)    params.push(`fechaFin=${fechaFin}`);
-    if (dia)         params.push(`diaSemana=${dia}`);
-    return params.join('&');
-}
-
-function limpiarFiltrosProyecto() {
-    ['filtroProyectoPlaca','filtroProyecto',
-     'filtroProyectoFechaInicio','filtroProyectoFechaFin','filtroProyectoDia']
         .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
 }
 
