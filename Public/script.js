@@ -569,26 +569,33 @@ function cargarDatosDesdeUltimoRegistro() {
 
             desbloquearFormulario();
 
-            // ── 2. km_actual, galones y tipo combustible: editables ──
-            const conGalones = registrosPlaca.filter(r =>
-                (r.tipo_ingreso === 'primer_ingreso' || r.tipo_ingreso === 'ingreso_intermedio') &&
-                r.galones && Number(r.galones) > 0
-            );
+            // ── 2. km_actual: del registro más reciente con km válido ──
+            const conKm = registrosPlaca.filter(r => r.km_actual != null);
+            const ultimoConKm = conKm.length > 0 ? conKm[0] : null;
 
-            if (conGalones.length > 0) {
-                const ultimo = conGalones[0]; // orden DESC → más reciente primero
-
+            if (ultimoConKm) {
                 const campoKmActual = document.getElementById("kmActual");
                 if (campoKmActual) {
                     campoKmActual.disabled              = false;
                     campoKmActual.readOnly              = false;
-                    campoKmActual.value                 = ultimo.km_actual;
+                    campoKmActual.value                 = ultimoConKm.km_actual;
                     campoKmActual.style.backgroundColor = '';
                     campoKmActual.style.opacity         = '1';
                     campoKmActual.style.cursor          = '';
                     campoKmActual.removeAttribute('disabled');
                     campoKmActual.removeAttribute('readonly');
                 }
+            }
+
+            // ── galones y tipo combustible: solo del ingreso_intermedio más reciente ──
+            // No cargar del primer_ingreso para evitar confusión
+            const conGalones = registrosPlaca.filter(r =>
+                r.tipo_ingreso === 'ingreso_intermedio' &&
+                r.galones && Number(r.galones) > 0
+            );
+
+            if (conGalones.length > 0) {
+                const ultimo = conGalones[0];
 
                 const campoGalones = document.getElementById("galones");
                 if (campoGalones) {
@@ -608,7 +615,12 @@ function cargarDatosDesdeUltimoRegistro() {
                     }
                 }
 
-                console.log(`✅ km/galones/combustible cargados | km_actual: ${ultimo.km_actual} | galones: ${ultimo.galones} | tipo_combustible_id: ${ultimo.tipo_combustible_id}`);
+                console.log(`✅ km/galones/combustible cargados desde intermedio | km_actual: ${ultimo.km_actual} | galones: ${ultimo.galones}`);
+            } else {
+                // Sin intermedios previos — limpiar galones para que el usuario ingrese
+                const campoGalones = document.getElementById("galones");
+                if (campoGalones) { campoGalones.value = ''; campoGalones.disabled = false; }
+                console.log('ℹ️ No hay intermedios previos — galones en blanco');
             }
 
             // ── 3. Piloto del primer_ingreso: SOLO LECTURA ──
