@@ -1263,6 +1263,9 @@ function cargarDatosVehiculo(placa) {
                 campoMonto.disabled             = false;
                 campoMonto.value                = '';
                 campoMonto.style.backgroundColor = '';
+
+    const campoFecha = document.getElementById("fechaIngreso");
+    if (campoFecha) campoFecha.value = '';
             }
 
             const tipo = getTipoIngreso();
@@ -1295,6 +1298,9 @@ function habilitarCamposVehiculo(habilitar) {
         campoMonto.disabled          = false;
         campoMonto.value             = '';
         campoMonto.style.backgroundColor = '';
+
+    const campoFechaR = document.getElementById("fechaIngreso");
+    if (campoFechaR) campoFechaR.value = '';
     }
 
     if (!habilitar) {
@@ -1599,8 +1605,6 @@ function renderTablaRegistros(data) {
                 `;
                 tabla.appendChild(fila);
             });
-                tabla.appendChild(fila);
-            });
 }
 
 // ===============================
@@ -1769,9 +1773,6 @@ function limpiarTodosLosDatos() {
     const campoMonto = document.getElementById("montoQuetzales");
     if (campoMonto) { campoMonto.value = ''; campoMonto.disabled = false; campoMonto.style.backgroundColor = ''; }
 
-    const campoFecha = document.getElementById("fechaIngreso");
-    if (campoFecha) campoFecha.value = '';
-
     const campoRecorrido = document.getElementById("recorridoEstimado");
     if (campoRecorrido) {
         campoRecorrido.value              = '';
@@ -1800,9 +1801,6 @@ function reiniciarFormulario() {
 
     const campoMonto = document.getElementById("montoQuetzales");
     if (campoMonto) { campoMonto.value = ''; campoMonto.disabled = false; campoMonto.style.backgroundColor = ''; }
-
-    const campoFechaR = document.getElementById("fechaIngreso");
-    if (campoFechaR) campoFechaR.value = '';
 
     const campoRecorrido = document.getElementById("recorridoEstimado");
     if (campoRecorrido) {
