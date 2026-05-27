@@ -869,6 +869,12 @@
       </div>
       <div class="me-body">
         <input type="hidden" id="meId">
+        <div class="me-grid" style="grid-template-columns:1fr;">
+          <div class="me-field">
+            <label for="meFecha">📅 Fecha de Ingreso</label>
+            <input type="date" id="meFecha">
+          </div>
+        </div>
         <div class="me-grid">
           <div class="me-field">
             <label for="meKmActual">Kilometraje Actual</label>
@@ -1013,6 +1019,16 @@
       ocultarAlertaModal();
       document.getElementById('meNombrePlaca').textContent = reg.placa || 'Registro';
       document.getElementById('meId').value       = reg.id            || '';
+      // Fecha: convertir a YYYY-MM-DD para input[type="date"]
+      if (reg.fecha) {
+        const d = new Date(reg.fecha);
+        const yyyy = d.getFullYear();
+        const mm   = String(d.getMonth() + 1).padStart(2, '0');
+        const dd   = String(d.getDate()).padStart(2, '0');
+        document.getElementById('meFecha').value = `${yyyy}-${mm}-${dd}`;
+      } else {
+        document.getElementById('meFecha').value = '';
+      }
       document.getElementById('meKmActual').value = reg.km_actual     != null ? reg.km_actual  : '';
       document.getElementById('meGalones').value  = reg.galones       != null ? reg.galones     : '';
       document.getElementById('meVale').value     = reg.numero_vale   || '';
@@ -1052,6 +1068,7 @@
       btn.disabled = true; btn.textContent = '⏳ Guardando…';
       ocultarAlertaModal();
       const body = {
+        fecha:               document.getElementById('meFecha').value       || null,
         km_actual:           parseFloat(document.getElementById('meKmActual').value) || 0,
         galones:             parseFloat(document.getElementById('meGalones').value)  || 0,
         tipo_combustible_id: document.getElementById('meCombustible').value  || null,

@@ -2341,6 +2341,7 @@ app.put('/registro/:id', (req, res) => {
     }
 
     const {
+        fecha,
         km_actual,
         galones,
         tipo_combustible_id,
@@ -2379,6 +2380,7 @@ app.put('/registro/:id', (req, res) => {
 
         verificarColumnas((tieneColumnas, tieneFactura) => {
             let setCols = `
+                fecha               = COALESCE(?, fecha),
                 km_actual           = ?,
                 galones             = ?,
                 tipo_combustible_id = ?,
@@ -2396,6 +2398,7 @@ app.put('/registro/:id', (req, res) => {
                 destino_6_id        = ?
             `;
             let values = [
+                fecha                                 || null,
                 kmActualNum,
                 galonesNum                            || null,
                 tipo_combustible_id ? parseInt(tipo_combustible_id) : null,
