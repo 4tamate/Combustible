@@ -1553,11 +1553,14 @@ function cargarRegistros() {
 }
 
 function filtrarTablaRegistros() {
-    const busqueda = (document.getElementById('buscadorPlaca')?.value || '').toLowerCase().trim();
-    const todos = window._todosLosRegistros || [];
-    const filtrados = busqueda
-        ? todos.filter(r => (r.placa || '').toLowerCase().includes(busqueda))
-        : todos;
+    const porPlaca = (document.getElementById('buscadorPlaca')?.value || '').toLowerCase().trim();
+    const porVale  = (document.getElementById('buscadorVale')?.value  || '').toLowerCase().trim();
+    const todos    = window._todosLosRegistros || [];
+    const filtrados = todos.filter(r => {
+        const coincidePlaca = !porPlaca || (r.placa        || '').toLowerCase().includes(porPlaca);
+        const coincideVale  = !porVale  || (r.numero_vale  || '').toLowerCase().includes(porVale);
+        return coincidePlaca && coincideVale;
+    });
     renderTablaRegistros(filtrados);
 }
 

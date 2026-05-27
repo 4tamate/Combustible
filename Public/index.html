@@ -535,13 +535,17 @@
     ══════════════════════════════ -->
     <div class="card">
       <div class="card-title"><span class="icon">📊</span> Registros de Combustible</div>
-      <!-- Búsqueda por placa -->
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+      <!-- Búsqueda por placa y por vale -->
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
         <label style="font-weight:600;font-size:0.9rem;white-space:nowrap;">🔍 Buscar por placa:</label>
         <input type="text" id="buscadorPlaca" placeholder="Ej: C002BYX"
                oninput="filtrarTablaRegistros()"
                style="padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--navy-mid);color:var(--text);font-size:0.9rem;width:200px;">
-        <button onclick="document.getElementById('buscadorPlaca').value='';filtrarTablaRegistros();"
+        <label style="font-weight:600;font-size:0.9rem;white-space:nowrap;">🎫 Buscar por vale:</label>
+        <input type="text" id="buscadorVale" placeholder="Ej: VALE-001"
+               oninput="filtrarTablaRegistros()"
+               style="padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--navy-mid);color:var(--text);font-size:0.9rem;width:200px;">
+        <button onclick="document.getElementById('buscadorPlaca').value='';document.getElementById('buscadorVale').value='';filtrarTablaRegistros();"
                 style="padding:8px 14px;border-radius:8px;background:var(--navy-mid);color:var(--text);border:1px solid var(--border);cursor:pointer;">✖ Limpiar</button>
         <span id="contadorRegistros" style="font-size:0.85rem;color:var(--text-muted);"></span>
       </div>
