@@ -48,7 +48,32 @@ app.use((req, res, next) => {
 /* =========================================
    DETECCIÓN DE COLUMNAS
 ========================================= */
+/* =========================================
+   GUARDIA DE ABORTO DE REPORTES
+   Si el cliente cierra la pestaña/ventana antes de que termine el reporte,
+   devuelve true para que el endpoint corte su procesamiento de inmediato.
+========================================= */
+function abortGuard(req) {
+    let cancelado = false;
+    req.on('close', () => {
+        if (!cancelado) {
+            cancelado = true;
+            console.log(`⚠️  Reporte cancelado — cliente desconectado [${req.method} ${req.url}]`);
+        }
+    });
+    return () => cancelado;
+}
+
+// Caché de columnas: se detecta UNA SOLA VEZ al arrancar el servidor.
+// Antes se ejecutaban 2 queries SHOW COLUMNS en CADA endpoint de reporte
+// (16 lugares), bloqueando la conexión y parando el sistema.
+let _columnasCache = null;
+
 function verificarColumnas(cb) {
+    // Si ya está en caché, responde al instante sin tocar la BD
+    if (_columnasCache !== null) {
+        return cb(_columnasCache.tieneColumnas, _columnasCache.tieneFactura);
+    }
     db.query("SHOW COLUMNS FROM registros LIKE 'tipo_ingreso'", (err, result) => {
         if (err) { console.warn('⚠️  No se pudo verificar tipo_ingreso:', err.message); return cb(false, false); }
         const tieneTipoIngreso = result.length > 0;
@@ -57,6 +82,8 @@ function verificarColumnas(cb) {
             const tieneFactura = result2.length > 0;
             console.log(tieneTipoIngreso ? '✅ tipo_ingreso detectada.'  : '⚠️  tipo_ingreso no encontrada.');
             console.log(tieneFactura     ? '✅ numero_factura detectada.' : '⚠️  numero_factura no encontrada.');
+            // Guardar en caché para todas las peticiones siguientes
+            _columnasCache = { tieneColumnas: tieneTipoIngreso, tieneFactura };
             cb(tieneTipoIngreso, tieneFactura);
         });
     });
@@ -2796,10 +2823,13 @@ app.get('/tipos-combustible', (req, res) => {
    INFORMES PDF / EXCEL GENERALES
 ========================================= */
 app.get('/informe-pdf-filtros', (req, res) => {
+    const cancelado = abortGuard(req);
     const { placa, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas((tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery({ placa, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura);
         db.query(query, params, (err, results) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar PDF', error: err.message });
             let docPDF;
             try {
@@ -3051,8 +3081,10 @@ function renderPDFTableProyecto(doc, results, startY) {
    REPORTE POR PROYECTO — PDF
 ========================================= */
 app.get('/reporte-proyecto-pdf', (req, res) => {
+    const cancelado = abortGuard(req);
     const { placa, proyecto_id, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas((tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         let { query, params } = buildInformeQuery(
             { placa, proyecto_id, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura
         );
@@ -3060,6 +3092,7 @@ app.get('/reporte-proyecto-pdf', (req, res) => {
         query = query.replace('ORDER BY p.numero, r.fecha ASC, r.id ASC',
                               'ORDER BY pr.nombre ASC, p.numero ASC, r.fecha ASC, r.id ASC');
         db.query(query, params, (err, results) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar PDF', error: err.message });
             try {
                 const doc = new PDFDocument({ margin: 50, size: 'A4', layout: 'landscape' });
@@ -3096,12 +3129,15 @@ app.get('/reporte-proyecto-pdf', (req, res) => {
    REPORTE POR PROYECTO — EXCEL
 ========================================= */
 app.get('/reporte-proyecto-excel', async (req, res) => {
+    const cancelado = abortGuard(req);
     const { placa, proyecto_id, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas(async (tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery(
             { placa, proyecto_id, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura
         );
         db.query(query, params, async (err, results) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar Excel' });
             try {
                 const workbook = await buildExcelWorkbook(results, 'Reporte Proyecto');
@@ -3118,10 +3154,13 @@ app.get('/reporte-proyecto-excel', async (req, res) => {
 });
 
 app.get('/informe-pdf-filtros-v3', (req, res) => {
+    const cancelado = abortGuard(req);
     const { placa, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas((tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery({ placa, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura);
         db.query(query, params, (err, results) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar PDF', error: err.message });
             let docPDF;
             try {
@@ -3158,10 +3197,13 @@ app.get('/informe-pdf-filtros-v3', (req, res) => {
 });
 
 app.get('/informe-pdf-filtros-v2', (req, res) => {
+    const cancelado = abortGuard(req);
     const { placa, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas((tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery({ placa, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura);
         db.query(query, params, (err, results) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar PDF', error: err.message });
             let docPDF;
             try {
@@ -3198,9 +3240,12 @@ app.get('/informe-pdf-filtros-v2', (req, res) => {
 });
 
 app.get('/informe-pdf', (req, res) => {
+    const cancelado = abortGuard(req);
     verificarColumnas((tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery({}, tieneColumnas, tieneFactura);
         db.query(query, params, (err, results) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar PDF', error: err.message });
             try {
                 const doc = new PDFDocument({ margin: 50, size: 'A4', layout: 'landscape' });
@@ -3412,11 +3457,14 @@ async function buildExcelWorkbookPDF(results, sufijo) {
 
 
 app.get('/informe-excel-filtros', async (req, res) => {
+    const cancelado = abortGuard(req);
     const { placa, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas(async (tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery({ placa, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura);
         try {
             db.query(query, params, async (err, results) => {
+                if (cancelado()) return;
                 if (err) return res.status(500).json({ mensaje: 'Error al generar Excel' });
                 const wb = await buildExcelWorkbookPDF(results, 'CON FILTROS');
                 res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -3432,10 +3480,13 @@ app.get('/informe-excel-filtros', async (req, res) => {
 });
 
 app.get('/informe-excel', async (req, res) => {
+    const cancelado = abortGuard(req);
     verificarColumnas(async (tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery({}, tieneColumnas, tieneFactura);
         try {
             db.query(query, params, async (err, results) => {
+                if (cancelado()) return;
                 if (err) return res.status(500).json({ mensaje: 'Error al generar Excel' });
                 const wb = await buildExcelWorkbookPDF(results, '');
                 res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -4043,10 +4094,13 @@ async function buildExcelConductor(results, sufijo) {
    REPORTE POR CONDUCTOR — PDF
 ========================================= */
 app.get('/reporte-conductor-pdf', (req, res) => {
+    const cancelado = abortGuard(req);
     const { piloto, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas((tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params, pilotoFiltro } = buildInformeConductorQuery({ piloto, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura);
         db.query(query, params, (err, rawResults) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar PDF', error: err.message });
             try {
                 const results = propagarPilotoConductor(rawResults, pilotoFiltro);
@@ -4087,11 +4141,14 @@ app.get('/reporte-conductor-pdf', (req, res) => {
    REPORTE POR CONDUCTOR — EXCEL
 ========================================= */
 app.get('/reporte-conductor-excel', async (req, res) => {
+    const cancelado = abortGuard(req);
     const { piloto, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas(async (tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params, pilotoFiltro } = buildInformeConductorQuery({ piloto, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura);
         try {
             db.query(query, params, async (err, rawResults) => {
+                if (cancelado()) return;
                 if (err) return res.status(500).json({ mensaje: 'Error al generar Excel' });
                 const results = propagarPilotoConductor(rawResults, pilotoFiltro);
                 const wb = await buildExcelConductor(results, piloto ? 'CONDUCTOR ID ' + piloto : 'TODOS');
@@ -4151,15 +4208,18 @@ app.get('/test-pdf-simple', (req, res) => {
              Recorrido Estimado, Rendimiento
 ========================================= */
 app.get('/reporte-gerencia-pdf', (req, res) => {
+    const cancelado = abortGuard(req);
     const { placa, fechaInicio, fechaFin } = req.query;
 
     verificarColumnas((tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery(
             { placa, fechaInicio, fechaFin },
             tieneColumnas, tieneFactura
         );
 
         db.query(query, params, (err, results) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar PDF', error: err.message });
 
             try {
@@ -4506,15 +4566,18 @@ app.get('/reporte-gerencia-pdf', (req, res) => {
            Recorrido Estimado, Rendimiento
 ========================================= */
 app.get('/reporte-gerencia-excel', async (req, res) => {
+    const cancelado = abortGuard(req);
     const { placa, fechaInicio, fechaFin } = req.query;
 
     verificarColumnas(async (tieneColumnas, tieneFactura) => {
+        if (cancelado()) return;
         const { query, params } = buildInformeQuery(
             { placa, fechaInicio, fechaFin },
             tieneColumnas, tieneFactura
         );
 
         db.query(query, params, async (err, results) => {
+            if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar Excel', error: err.message });
 
             try {
