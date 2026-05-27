@@ -706,6 +706,7 @@ document.addEventListener("DOMContentLoaded", function () {
     cargarCatalogos();
     cargarPilotosSelectFiltro();
     cargarPlacasSelectGerencia();
+    cargarProyectosSelectFiltro();
     testearConexion();
 
     aplicarLogicaCamposPorTipoIngreso(null);
@@ -1904,4 +1905,57 @@ function cargarPlacasSelectGerencia() {
             });
         })
         .catch(err => console.error('Error cargando placas filtro gerencia:', err));
+}
+
+// ===============================
+// REPORTE POR PROYECTO
+// ===============================
+function obtenerFiltrosProyecto() {
+    return {
+        proyecto_id: document.getElementById("filtroProyecto")?.value           || '',
+        fechaInicio: document.getElementById("filtroProyectoFechaInicio")?.value || '',
+        fechaFin:    document.getElementById("filtroProyectoFechaFin")?.value    || '',
+        diaSemana:   document.getElementById("filtroProyectoDia")?.value         || ''
+    };
+}
+
+function generarReporteProyectoPDF() {
+    const f = obtenerFiltrosProyecto();
+    const params = [];
+    if (f.proyecto_id) params.push(`proyecto_id=${encodeURIComponent(f.proyecto_id)}`);
+    if (f.fechaInicio) params.push(`fechaInicio=${f.fechaInicio}`);
+    if (f.fechaFin)    params.push(`fechaFin=${f.fechaFin}`);
+    if (f.diaSemana)   params.push(`diaSemana=${f.diaSemana}`);
+    const qs = params.length ? '?' + params.join('&') : '';
+    window.location.href = `${API_URL}/reporte-proyecto-pdf${qs}`;
+}
+
+function generarReporteProyectoExcel() {
+    const f = obtenerFiltrosProyecto();
+    const params = [];
+    if (f.proyecto_id) params.push(`proyecto_id=${encodeURIComponent(f.proyecto_id)}`);
+    if (f.fechaInicio) params.push(`fechaInicio=${f.fechaInicio}`);
+    if (f.fechaFin)    params.push(`fechaFin=${f.fechaFin}`);
+    if (f.diaSemana)   params.push(`diaSemana=${f.diaSemana}`);
+    const qs = params.length ? '?' + params.join('&') : '';
+    window.location.href = `${API_URL}/reporte-proyecto-excel${qs}`;
+}
+
+function limpiarFiltrosProyecto() {
+    ["filtroProyecto", "filtroProyectoFechaInicio", "filtroProyectoFechaFin", "filtroProyectoDia"]
+        .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+}
+
+function cargarProyectosSelectFiltro() {
+    fetch(`${API_URL}/proyectos`)
+        .then(res => res.json())
+        .then(data => {
+            const sel = document.getElementById("filtroProyecto");
+            if (!sel) return;
+            sel.innerHTML = '<option value="">Todos los proyectos</option>';
+            data.forEach(p => {
+                sel.innerHTML += `<option value="${p.id}">${p.nombre}</option>`;
+            });
+        })
+        .catch(err => console.error('Error cargando proyectos filtro:', err));
 }
