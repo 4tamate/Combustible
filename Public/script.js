@@ -687,6 +687,7 @@ document.addEventListener("DOMContentLoaded", function () {
     cargarCatalogos();
     cargarPilotosSelectFiltro();
     cargarPlacasSelectGerencia();
+    cargarPlacasSelectProyecto();
     cargarProyectosSelectFiltro();
     testearConexion();
 
@@ -1896,7 +1897,8 @@ function cargarPlacasSelectGerencia() {
 // ===============================
 function obtenerFiltrosProyecto() {
     return {
-        proyecto_id: document.getElementById("filtroProyecto")?.value           || '',
+        placa:       document.getElementById("filtroProyectoPlaca")?.value       || '',
+        proyecto_id: document.getElementById("filtroProyecto")?.value            || '',
         fechaInicio: document.getElementById("filtroProyectoFechaInicio")?.value || '',
         fechaFin:    document.getElementById("filtroProyectoFechaFin")?.value    || '',
         diaSemana:   document.getElementById("filtroProyectoDia")?.value         || ''
@@ -1906,6 +1908,7 @@ function obtenerFiltrosProyecto() {
 function generarReporteProyectoPDF() {
     const f = obtenerFiltrosProyecto();
     const params = [];
+    if (f.placa)       params.push(`placa=${encodeURIComponent(f.placa)}`);
     if (f.proyecto_id) params.push(`proyecto_id=${encodeURIComponent(f.proyecto_id)}`);
     if (f.fechaInicio) params.push(`fechaInicio=${f.fechaInicio}`);
     if (f.fechaFin)    params.push(`fechaFin=${f.fechaFin}`);
@@ -1917,6 +1920,7 @@ function generarReporteProyectoPDF() {
 function generarReporteProyectoExcel() {
     const f = obtenerFiltrosProyecto();
     const params = [];
+    if (f.placa)       params.push(`placa=${encodeURIComponent(f.placa)}`);
     if (f.proyecto_id) params.push(`proyecto_id=${encodeURIComponent(f.proyecto_id)}`);
     if (f.fechaInicio) params.push(`fechaInicio=${f.fechaInicio}`);
     if (f.fechaFin)    params.push(`fechaFin=${f.fechaFin}`);
@@ -1926,8 +1930,22 @@ function generarReporteProyectoExcel() {
 }
 
 function limpiarFiltrosProyecto() {
-    ["filtroProyecto", "filtroProyectoFechaInicio", "filtroProyectoFechaFin", "filtroProyectoDia"]
+    ["filtroProyectoPlaca", "filtroProyecto", "filtroProyectoFechaInicio", "filtroProyectoFechaFin", "filtroProyectoDia"]
         .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+}
+
+function cargarPlacasSelectProyecto() {
+    fetch(`${API_URL}/catalogos`)
+        .then(res => res.json())
+        .then(data => {
+            const sel = document.getElementById("filtroProyectoPlaca");
+            if (!sel) return;
+            sel.innerHTML = '<option value="">Todas las placas</option>';
+            (data.placas || []).forEach(p => {
+                sel.innerHTML += `<option value="${p.numero}">${p.numero}</option>`;
+            });
+        })
+        .catch(err => console.error('Error cargando placas filtro proyecto:', err));
 }
 
 function cargarProyectosSelectFiltro() {

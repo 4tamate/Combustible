@@ -209,7 +209,12 @@ function buildInformeQuery(filtros, tieneColumnas, tieneFactura) {
     `;
     const params = [];
     if (placa)       { query += ` AND p.numero = ?`;           params.push(placa); }
-    if (proyecto_id) { query += ` AND r.proyecto_id = ?`;      params.push(parseInt(proyecto_id)); }
+    if (proyecto_id) {
+        // Busca el proyecto tanto en el destino principal como en los destinos secundarios
+        const pid = parseInt(proyecto_id);
+        query += ` AND (r.proyecto_id = ? OR r.destino_1_id = ? OR r.destino_2_id = ? OR r.destino_3_id = ? OR r.destino_4_id = ? OR r.destino_5_id = ? OR r.destino_6_id = ?)`;
+        params.push(pid, pid, pid, pid, pid, pid, pid);
+    }
     if (fechaInicio) { query += ` AND DATE(r.fecha) >= ?`;     params.push(fechaInicio); }
     if (fechaFin)    { query += ` AND DATE(r.fecha) <= ?`;     params.push(fechaFin); }
     if (diaSemana)   { query += ` AND DAYOFWEEK(r.fecha) = ?`; params.push(parseInt(diaSemana) + 1); }
@@ -2913,8 +2918,7 @@ function renderPDFTableProyecto(doc, results, startY) {
     const proyectosOrden = [];
     const proyectoFilas  = {};
     results.forEach(row => {
-        const tipoValido = ['primer_ingreso','ingreso_intermedio','ultimo_ingreso','ingreso_adicional'].includes(row.tipo_ingreso);
-        if (!tipoValido) return;
+        // Incluir todos los registros; tipo_ingreso nulo o desconocido se trata como entrada genérica
         const proy = row.proyecto || '— Sin Proyecto';
         if (!proyectoFilas[proy]) { proyectosOrden.push(proy); proyectoFilas[proy] = []; }
         proyectoFilas[proy].push(row);
