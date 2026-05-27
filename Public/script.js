@@ -587,41 +587,22 @@ function cargarDatosDesdeUltimoRegistro() {
                 }
             }
 
-            // ── galones y tipo combustible: solo del ingreso_intermedio más reciente ──
-            // No cargar del primer_ingreso para evitar confusión
-            const conGalones = registrosPlaca.filter(r =>
-                r.tipo_ingreso === 'ingreso_intermedio' &&
-                r.galones && Number(r.galones) > 0
-            );
-
-            if (conGalones.length > 0) {
-                const ultimo = conGalones[0];
-
-                const campoGalones = document.getElementById("galones");
-                if (campoGalones) {
-                    campoGalones.disabled              = false;
-                    campoGalones.value                 = Number(ultimo.galones).toFixed(2);
-                    campoGalones.style.backgroundColor = '';
-                    campoGalones.style.opacity         = '1';
-                }
-
-                if (ultimo.tipo_combustible_id) {
-                    const campoTipoC = document.getElementById("tipoCombustible");
-                    if (campoTipoC) {
-                        campoTipoC.value                 = ultimo.tipo_combustible_id;
-                        campoTipoC.disabled              = false;
-                        campoTipoC.style.backgroundColor = '';
-                        campoTipoC.style.opacity         = '1';
-                    }
-                }
-
-                console.log(`✅ km/galones/combustible cargados desde intermedio | km_actual: ${ultimo.km_actual} | galones: ${ultimo.galones}`);
-            } else {
-                // Sin intermedios previos — limpiar galones para que el usuario ingrese
-                const campoGalones = document.getElementById("galones");
-                if (campoGalones) { campoGalones.value = ''; campoGalones.disabled = false; }
-                console.log('ℹ️ No hay intermedios previos — galones en blanco');
+            // ── galones y tipo combustible: siempre en blanco para que el usuario los ingrese ──
+            const campoGalones = document.getElementById("galones");
+            if (campoGalones) {
+                campoGalones.value                 = '';
+                campoGalones.disabled              = false;
+                campoGalones.style.backgroundColor = '';
+                campoGalones.style.opacity         = '1';
             }
+            const campoTipoCBlanco = document.getElementById("tipoCombustible");
+            if (campoTipoCBlanco) {
+                campoTipoCBlanco.value                 = '';
+                campoTipoCBlanco.disabled              = false;
+                campoTipoCBlanco.style.backgroundColor = '';
+                campoTipoCBlanco.style.opacity         = '1';
+            }
+            console.log('ℹ️ Galones y tipo de combustible en blanco — el usuario debe ingresarlos');
 
             // ── 3. Piloto del primer_ingreso: SOLO LECTURA ──
             //
