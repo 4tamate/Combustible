@@ -2624,7 +2624,14 @@ app.get('/verificar-registros-filtros', (req, res) => {
    PILOTOS
 ========================================= */
 app.get('/pilotos', (req, res) => {
-    db.query('SELECT id, nombre FROM pilotos ORDER BY nombre', (err, results) => {
+    db.query('SELECT id, nombre FROM pilotos ORDER BY nombre ASC', (err, results) => {
+        if (err) return res.status(500).json({ mensaje: 'Error al obtener pilotos' });
+        res.json(results);
+    });
+});
+// Endpoint exclusivo para modal de gestión — el más recientemente creado primero
+app.get('/pilotos-gestion', (req, res) => {
+    db.query('SELECT id, nombre FROM pilotos ORDER BY id DESC', (err, results) => {
         if (err) return res.status(500).json({ mensaje: 'Error al obtener pilotos' });
         res.json(results);
     });
@@ -2671,7 +2678,18 @@ app.delete('/pilotos/:id', (req, res) => {
 app.get('/placas', (req, res) => {
     db.query(
         `SELECT p.id, p.numero, p.descripcion, p.consumo_estimado, p.tonelaje, p.tipo_id, tv.nombre AS tipo_nombre
-         FROM placas p JOIN tipos_vehiculo tv ON p.tipo_id = tv.id ORDER BY p.id ASC`,
+         FROM placas p JOIN tipos_vehiculo tv ON p.tipo_id = tv.id ORDER BY p.numero ASC`,
+        (err, results) => {
+            if (err) return res.status(500).json({ mensaje: 'Error al obtener placas' });
+            res.json(results);
+        }
+    );
+});
+// Endpoint exclusivo para modal de gestión — el más recientemente creado primero
+app.get('/placas-gestion', (req, res) => {
+    db.query(
+        `SELECT p.id, p.numero, p.descripcion, p.consumo_estimado, p.tonelaje, p.tipo_id, tv.nombre AS tipo_nombre
+         FROM placas p JOIN tipos_vehiculo tv ON p.tipo_id = tv.id ORDER BY p.id DESC`,
         (err, results) => {
             if (err) return res.status(500).json({ mensaje: 'Error al obtener placas' });
             res.json(results);
@@ -2747,10 +2765,20 @@ app.delete('/placas/:id', (req, res) => {
    PROYECTOS
 ========================================= */
 app.get('/proyectos', (req, res) => {
-    db.query('SELECT id, codigo_proyecto, nombre, kilometraje FROM proyectos ORDER BY nombre', (err, results) => {
+    db.query('SELECT id, codigo_proyecto, nombre, kilometraje FROM proyectos ORDER BY nombre ASC', (err, results) => {
         if (err) return res.status(500).json({ mensaje: 'Error al obtener proyectos' });
         res.json(results);
     });
+});
+// Endpoint exclusivo para modal de gestión — el más recientemente creado primero
+app.get('/proyectos-gestion', (req, res) => {
+    db.query(
+        'SELECT id, codigo_proyecto, nombre, kilometraje FROM proyectos ORDER BY id DESC',
+        (err, results) => {
+            if (err) return res.status(500).json({ mensaje: 'Error al obtener proyectos' });
+            res.json(results);
+        }
+    );
 });
 app.get('/proyectos/:id', (req, res) => {
     db.query('SELECT id, codigo_proyecto, nombre, kilometraje FROM proyectos WHERE id = ?', [req.params.id], (err, results) => {

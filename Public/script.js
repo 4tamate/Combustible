@@ -768,12 +768,14 @@ function cargarDatosModal(modalId) {
 // PILOTOS
 // ===============================
 function cargarPilotos() {
-    fetch(`${API_URL}/pilotos`)
+    fetch(`${API_URL}/pilotos-gestion`)
         .then(res => res.json())
         .then(data => {
             const tbody = document.getElementById('tablaPilotos');
             if (!tbody) return;
             tbody.innerHTML = '';
+            const contador = document.getElementById('totalPilotos');
+            if (contador) contador.textContent = data.length;
             if (data.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;">No hay pilotos registrados</td></tr>';
                 return;
@@ -850,12 +852,14 @@ function cargarTiposVehiculoSelect() {
 }
 
 function cargarPlacas() {
-    fetch(`${API_URL}/placas`)
+    fetch(`${API_URL}/placas-gestion`)
         .then(res => res.json())
         .then(data => {
             const tbody = document.getElementById('tablaPlacas');
             if (!tbody) return;
             tbody.innerHTML = '';
+            const contador = document.getElementById('totalPlacas');
+            if (contador) contador.textContent = data.length;
             if (data.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">No hay placas registradas</td></tr>';
                 return;
@@ -926,12 +930,14 @@ function limpiarFormPlaca() {
 // PROYECTOS
 // ===============================
 function cargarProyectos() {
-    fetch(`${API_URL}/proyectos`)
+    fetch(`${API_URL}/proyectos-gestion`)
         .then(res => res.json())
         .then(data => {
             const tbody = document.getElementById('tablaProyectos');
             if (!tbody) return;
             tbody.innerHTML = '';
+            const contador = document.getElementById('totalProyectos');
+            if (contador) contador.textContent = data.length;
             if (data.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">No hay proyectos registrados</td></tr>';
                 return;
