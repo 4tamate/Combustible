@@ -750,6 +750,50 @@
     </div>
 
     <!-- ══════════════════════════════
+         CONSUMO SEMANAL
+    ══════════════════════════════ -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📅</span> Consumo Semanal</div>
+      <div class="filtros-grid">
+        <div class="form-group">
+          <label for="filtroSemanalPlaca">🚗 Placa</label>
+          <select id="filtroSemanalPlaca"><option value="">Todas las placas</option></select>
+        </div>
+        <div class="form-group">
+          <label for="filtroSemanalPiloto">👨‍✈️ Piloto / Conductor</label>
+          <select id="filtroSemanalPiloto"><option value="">Todos los pilotos</option></select>
+        </div>
+        <div class="form-group">
+          <label for="filtroSemanalFechaInicio">Fecha Inicio</label>
+          <input type="date" id="filtroSemanalFechaInicio">
+        </div>
+        <div class="form-group">
+          <label for="filtroSemanalFechaFin">Fecha Fin</label>
+          <input type="date" id="filtroSemanalFechaFin">
+        </div>
+        <div class="form-group">
+          <label for="filtroSemanalDia">Día de la Semana</label>
+          <select id="filtroSemanalDia">
+            <option value="">Todos los días</option>
+            <option value="1">Lunes</option><option value="2">Martes</option>
+            <option value="3">Miércoles</option><option value="4">Jueves</option>
+            <option value="5">Viernes</option><option value="6">Sábado</option>
+            <option value="7">Domingo</option>
+          </select>
+        </div>
+      </div>
+      <div class="filtros-buttons">
+        <button onclick="generarReporteSemanalPDF()"   class="btn-pdf">📄 Generar PDF</button>
+        <button onclick="generarReporteSemanalExcel()" class="btn-excel">📊 Generar Excel</button>
+        <button onclick="limpiarFiltrosSemanal()"      class="btn-clear">🧹 Limpiar</button>
+      </div>
+      <div class="filtros-hint">
+        Agrupa los recorridos por semana. Cada fila representa un recorrido completo con su costo, KM, rendimiento y documento (vale/factura).
+        <br><strong>Selecciona un piloto para ver únicamente sus recorridos.</strong>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════
          REPORTE GERENCIA (comentado)
     ══════════════════════════════
     <div class="card">

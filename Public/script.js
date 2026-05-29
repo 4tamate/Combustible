@@ -833,6 +833,7 @@ document.addEventListener("DOMContentLoaded", function () {
     cargarPlacasSelectGerencia();
     cargarPlacasSelectProyecto();
     cargarProyectosSelectFiltro();
+    cargarSelectsSemanal();
     testearConexion();
 
     aplicarLogicaCamposPorTipoIngreso(null);
@@ -2100,6 +2101,70 @@ function cargarPlacasSelectProyecto() {
             });
         })
         .catch(err => console.error('Error cargando placas filtro proyecto:', err));
+}
+
+// ===============================
+// CONSUMO SEMANAL — SOLID: solo funciones nuevas, nada modificado
+// ===============================
+
+function obtenerFiltrosSemanal() {
+    return {
+        placa:       document.getElementById('filtroSemanalPlaca')?.value       || '',
+        piloto_id:   document.getElementById('filtroSemanalPiloto')?.value      || '',
+        fechaInicio: document.getElementById('filtroSemanalFechaInicio')?.value || '',
+        fechaFin:    document.getElementById('filtroSemanalFechaFin')?.value    || '',
+        diaSemana:   document.getElementById('filtroSemanalDia')?.value         || '',
+    };
+}
+
+function generarReporteSemanalPDF() {
+    const f = obtenerFiltrosSemanal();
+    const params = new URLSearchParams();
+    if (f.placa)       params.set('placa',       f.placa);
+    if (f.piloto_id)   params.set('piloto_id',   f.piloto_id);
+    if (f.fechaInicio) params.set('fechaInicio', f.fechaInicio);
+    if (f.fechaFin)    params.set('fechaFin',    f.fechaFin);
+    if (f.diaSemana)   params.set('diaSemana',   f.diaSemana);
+    window.open(`${API_URL}/reporte-semanal-pdf?${params.toString()}`, '_blank');
+}
+
+function generarReporteSemanalExcel() {
+    const f = obtenerFiltrosSemanal();
+    const params = new URLSearchParams();
+    if (f.placa)       params.set('placa',       f.placa);
+    if (f.piloto_id)   params.set('piloto_id',   f.piloto_id);
+    if (f.fechaInicio) params.set('fechaInicio', f.fechaInicio);
+    if (f.fechaFin)    params.set('fechaFin',    f.fechaFin);
+    if (f.diaSemana)   params.set('diaSemana',   f.diaSemana);
+    window.open(`${API_URL}/reporte-semanal-excel?${params.toString()}`, '_blank');
+}
+
+function limpiarFiltrosSemanal() {
+    ['filtroSemanalPlaca', 'filtroSemanalPiloto', 'filtroSemanalFechaInicio',
+     'filtroSemanalFechaFin', 'filtroSemanalDia']
+        .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+}
+
+function cargarSelectsSemanal() {
+    fetch(`${API_URL}/catalogos`)
+        .then(res => res.json())
+        .then(data => {
+            const selPlaca = document.getElementById('filtroSemanalPlaca');
+            if (selPlaca) {
+                selPlaca.innerHTML = '<option value="">Todas las placas</option>';
+                (data.placas || []).forEach(p => {
+                    selPlaca.innerHTML += `<option value="${p.numero}">${p.numero}</option>`;
+                });
+            }
+            const selPiloto = document.getElementById('filtroSemanalPiloto');
+            if (selPiloto) {
+                selPiloto.innerHTML = '<option value="">Todos los pilotos</option>';
+                (data.pilotos || []).forEach(p => {
+                    selPiloto.innerHTML += `<option value="${p.id}">${p.nombre}</option>`;
+                });
+            }
+        })
+        .catch(err => console.error('Error cargando selects semanal:', err));
 }
 
 function cargarProyectosSelectFiltro() {
