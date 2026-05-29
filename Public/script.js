@@ -94,6 +94,62 @@ function _resetToggleKm() {
 }
 
 // ===============================
+// TOGGLE KM / MILLAS — MODAL EDITAR
+// Funciones independientes para no interferir con el formulario principal
+// ===============================
+let _unidadKmEdit = true; // true = km  |  false = millas
+
+function _kmADisplayEdit(km) {
+    if (km == null || km === '' || isNaN(km)) return '';
+    const num = parseFloat(km);
+    return _unidadKmEdit ? Math.round(num) : parseFloat((num * KM_A_MILLAS).toFixed(2));
+}
+
+function _getKmEnKmEdit(fieldId) {
+    const el = document.getElementById(fieldId);
+    if (!el || el.value === '') return '';
+    const val = parseFloat(el.value);
+    if (isNaN(val)) return '';
+    return _unidadKmEdit ? val : Math.round(val / KM_A_MILLAS);
+}
+
+function _actualizarToggleKmEditUI() {
+    const lblKm     = document.getElementById('lbl-me-km');
+    const lblMillas = document.getElementById('lbl-me-millas');
+    const badge     = document.getElementById('meKmBadge');
+    if (lblKm)     lblKm.classList.toggle('activo', _unidadKmEdit);
+    if (lblMillas) lblMillas.classList.toggle('activo', !_unidadKmEdit);
+    if (badge) {
+        badge.textContent = _unidadKmEdit ? 'km' : 'mi';
+        badge.classList.toggle('millas', !_unidadKmEdit);
+    }
+    const f = document.getElementById('meKmActual');
+    if (f) f.placeholder = _unidadKmEdit ? 'Ej. 121450' : 'Ej. 75414';
+}
+
+function toggleKmUnidadEdit(isKm) {
+    if (_unidadKmEdit === isKm) return;
+    _unidadKmEdit = isKm;
+    const el = document.getElementById('meKmActual');
+    if (el && el.value !== '') {
+        const val = parseFloat(el.value);
+        if (!isNaN(val)) {
+            el.value = _unidadKmEdit
+                ? Math.round(val / KM_A_MILLAS)
+                : parseFloat((val * KM_A_MILLAS).toFixed(2));
+        }
+    }
+    _actualizarToggleKmEditUI();
+}
+
+function _resetToggleKmEdit() {
+    _unidadKmEdit = true;
+    const chk = document.getElementById('meKmToggleCheck');
+    if (chk) chk.checked = true;
+    _actualizarToggleKmEditUI();
+}
+
+// ===============================
 // PROTECCIÓN DE SESIÓN
 // ===============================
 (function() {

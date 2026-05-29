@@ -3694,7 +3694,7 @@ function renderPDFTableConductor(doc, results, startY) {
         if (!rec || rec.ingresos <= 0) return y;
 
         // Verificar espacio suficiente para TODO el bloque de resumen antes de empezar a dibujar
-        const COMP_ESPERADO = rec.placaConsumo != null ? 26 : 0; // COMP_H=20 + gap=6
+        const COMP_ESPERADO = 26; // COMP_H=20 + gap=6 — siempre se muestra
         const ALTO_TOTAL    = 6 + 34 + 16 + 20 + 6 + COMP_ESPERADO; // gap+HDR_H+DAT_H+JUST_H+gap+COMP_H
         if (y + ALTO_TOTAL > doc.page.height - doc.page.margins.bottom - 10) {
             doc.addPage(); y = dibujarEncabezados(50);
@@ -3811,28 +3811,45 @@ function renderPDFTableConductor(doc, results, startY) {
             y += JUST_H;
         }
         y += 6;
-        if (rec.placaConsumo != null) {
-            const rendNum    = parseFloat(rend);
-            const consumoNum = parseFloat(rec.placaConsumo);
-            const esEficiente = rendNum >= consumoNum;
+        {
             const COMP_H = 20;
-            doc.rect(margenIzquierdo, y, tablaAncho, COMP_H).fill(esEficiente ? '#e8f5e9' : '#ffebee');
-            doc.rect(margenIzquierdo, y, 5, COMP_H).fill(esEficiente ? '#2e7d32' : '#c62828');
-            const colorComp  = esEficiente ? '#2e7d32' : '#c62828';
-            const estadoComp = esEficiente ? 'EFICIENTE' : 'POR DEBAJO DEL PARAMETRO';
-            const signo      = esEficiente ? '+' : '-';
-            const difAbs     = Math.abs(rendNum - consumoNum).toFixed(2);
-            const msgComp    = `${estadoComp}   Parametro Consumo: ${consumoNum} km/gal   Rendimiento: ${rendNum} km/gal   Diferencia: ${signo}${difAbs} km/gal`;
-            doc.save();
-            doc.rect(margenIzquierdo, y, tablaAncho, COMP_H).clip();
-            doc.font('Helvetica-Bold').fontSize(7.5).fillColor(colorComp)
-               .text('PARAMETRO CONSUMO vs RENDIMIENTO   ', margenIzquierdo + 14, y + 5,
-                     { continued: true, lineBreak: false });
-            doc.font('Helvetica').fillColor(colorComp).text(msgComp, { lineBreak: false });
-            doc.restore();
-            doc.moveTo(margenIzquierdo, y + COMP_H).lineTo(margenIzquierdo + tablaAncho, y + COMP_H)
-               .strokeColor(colorComp).lineWidth(0.8).stroke();
-            doc.strokeColor('black');
+            if (rec.placaConsumo != null) {
+                const rendNum     = parseFloat(rend);
+                const consumoNum  = parseFloat(rec.placaConsumo);
+                const esEficiente = rendNum >= consumoNum;
+                doc.rect(margenIzquierdo, y, tablaAncho, COMP_H).fill(esEficiente ? '#e8f5e9' : '#ffebee');
+                doc.rect(margenIzquierdo, y, 5, COMP_H).fill(esEficiente ? '#2e7d32' : '#c62828');
+                const colorComp  = esEficiente ? '#2e7d32' : '#c62828';
+                const estadoComp = esEficiente ? 'EFICIENTE' : 'POR DEBAJO DEL PARAMETRO';
+                const signo      = esEficiente ? '+' : '-';
+                const difAbs     = Math.abs(rendNum - consumoNum).toFixed(2);
+                const msgComp    = `${estadoComp}   Parametro Consumo: ${consumoNum} km/gal   Rendimiento: ${rendNum} km/gal   Diferencia: ${signo}${difAbs} km/gal`;
+                doc.save();
+                doc.rect(margenIzquierdo, y, tablaAncho, COMP_H).clip();
+                doc.font('Helvetica-Bold').fontSize(7.5).fillColor(colorComp)
+                   .text('PARAMETRO CONSUMO vs RENDIMIENTO   ', margenIzquierdo + 14, y + 5,
+                         { continued: true, lineBreak: false });
+                doc.font('Helvetica').fillColor(colorComp).text(msgComp, { lineBreak: false });
+                doc.restore();
+                doc.moveTo(margenIzquierdo, y + COMP_H).lineTo(margenIzquierdo + tablaAncho, y + COMP_H)
+                   .strokeColor(colorComp).lineWidth(0.8).stroke();
+                doc.strokeColor('black');
+            } else {
+                // Vehículo sin parámetro de consumo configurado — mostrar banda neutral
+                doc.rect(margenIzquierdo, y, tablaAncho, COMP_H).fill('#f5f5f5');
+                doc.rect(margenIzquierdo, y, 5, COMP_H).fill('#9e9e9e');
+                doc.save();
+                doc.rect(margenIzquierdo, y, tablaAncho, COMP_H).clip();
+                doc.font('Helvetica-Bold').fontSize(7.5).fillColor('black')
+                   .text('PARAMETRO CONSUMO vs RENDIMIENTO   ', margenIzquierdo + 14, y + 5,
+                         { continued: true, lineBreak: false });
+                doc.font('Helvetica').fillColor('black')
+                   .text('Sin parámetro de consumo definido para este vehículo', { lineBreak: false });
+                doc.restore();
+                doc.moveTo(margenIzquierdo, y + COMP_H).lineTo(margenIzquierdo + tablaAncho, y + COMP_H)
+                   .strokeColor('#9e9e9e').lineWidth(0.8).stroke();
+                doc.strokeColor('black');
+            }
             y += COMP_H;
         }
         return y;

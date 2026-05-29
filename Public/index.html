@@ -96,6 +96,7 @@
     }
     .km-toggle-lbl.activo     { color: #2563eb; }
     #lbl-millas.activo        { color: #d97706; }
+    #lbl-me-millas.activo     { color: #d97706; }
     .km-switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
     .km-switch input          { opacity: 0; width: 0; height: 0; }
     .km-slider {
@@ -936,7 +937,21 @@
         </div>
         <div class="me-grid">
           <div class="me-field">
-            <label for="meKmActual">Kilometraje Actual</label>
+            <div class="km-label-row">
+              <label for="meKmActual" style="margin:0;">
+                KM Actual
+                <span class="km-unidad-badge" id="meKmBadge">km</span>
+              </label>
+              <div class="km-toggle-wrap" title="Cambiar unidad: KM ↔ Millas">
+                <span class="km-toggle-lbl" id="lbl-me-millas">Millas</span>
+                <label class="km-switch">
+                  <input type="checkbox" id="meKmToggleCheck" checked
+                         onchange="toggleKmUnidadEdit(this.checked)">
+                  <span class="km-slider"></span>
+                </label>
+                <span class="km-toggle-lbl activo" id="lbl-me-km">KM</span>
+              </div>
+            </div>
             <input type="number" id="meKmActual" placeholder="Ej. 121450" min="0">
           </div>
           <div class="me-field">
@@ -1088,7 +1103,8 @@
       } else {
         document.getElementById('meFecha').value = '';
       }
-      document.getElementById('meKmActual').value = reg.km_actual     != null ? reg.km_actual  : '';
+      _resetToggleKmEdit();
+      document.getElementById('meKmActual').value = reg.km_actual != null ? _kmADisplayEdit(reg.km_actual) : '';
       document.getElementById('meGalones').value  = reg.galones       != null ? reg.galones     : '';
       document.getElementById('meVale').value     = reg.numero_vale   || '';
       document.getElementById('meFactura').value  = reg.numero_factura|| '';
@@ -1117,6 +1133,7 @@
       document.getElementById('overlayEditar').classList.remove('open');
       _registroEditando = null;
       ocultarAlertaModal();
+      _resetToggleKmEdit();
     }
 
     async function guardarEdicionRegistro() {
@@ -1128,7 +1145,7 @@
       ocultarAlertaModal();
       const body = {
         fecha:               document.getElementById('meFecha').value       || null,
-        km_actual:           parseFloat(document.getElementById('meKmActual').value) || 0,
+        km_actual:           _getKmEnKmEdit('meKmActual') || 0,
         galones:             parseFloat(document.getElementById('meGalones').value)  || 0,
         tipo_combustible_id: document.getElementById('meCombustible').value  || null,
         numero_vale:         document.getElementById('meVale').value.trim()  || null,
