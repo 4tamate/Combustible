@@ -3634,278 +3634,473 @@ function propagarPilotoConductor(rows, pilotoFiltroId) {
 
 /* =========================================
    HELPER — RENDERIZAR PDF REPORTE CONDUCTOR
-   ✅ Recorridos del más reciente al más antiguo, por placa independiente
+   Misma lógica que renderPDFTable — ciclos por placa, agrupados por conductor
 ========================================= */
 function renderPDFTableConductor(doc, results, startY) {
-    const colWidths = [64, 44, 30, 26, 26, 30, 28, 26, 36, 30, 34, 34, 28, 38, 36, 70];
+    // Mismas columnas que renderPDFTable: se reemplazan "Usuario"+"Piloto" por "Conductor"
+    const colWidths = [70, 36, 33, 33, 38, 38, 36, 44, 36, 36, 38, 40, 44, 44, 48, 72];
     const headers   = [
-        'Conductor', 'Tipo\nIngreso', 'Placa', 'Km\nInicial', 'Km\nActual',
-        'Dist.\n(km)', 'Rec.\nEst.km', 'Galones', 'Tipo\nCombust.', 'Rend.\nkm/gal',
-        'N° Vale', 'N° Factura', 'Monto\n(Q)', 'Proyecto', 'Fecha', 'Destinos'
+        'Conductor', 'Placa', 'Km\nInicial', 'Km\nActual', 'Distancia\n(km)', 'Recorrido\nEst.(km)',
+        'Galones', 'Tipo\nCombustible', 'Rendim.\nkm/gal', 'N° Vale', 'N° Factura', 'Monto\n(Q)',
+        'Tipo\nIngreso', 'Proyecto', 'Fecha', 'Destinos'
     ];
     const tablaAncho      = colWidths.reduce((a, b) => a + b, 0);
     const margenIzquierdo = (doc.page.width - tablaAncho) / 2;
-    const FONT_SIZE       = 6.2;
+    const FONT_SIZE       = 6.5;
     const LINE_HEIGHT     = FONT_SIZE * 1.25;
-    const ROW_PAD         = 3;
+    const ROW_PAD         = 4;
 
     function dibujarEncabezados(yPos) {
-        doc.font('Helvetica-Bold').fontSize(6.5).fillColor('black');
+        const HDR_H = 28;
+        doc.rect(margenIzquierdo, yPos, tablaAncho, HDR_H).fill('#222222');
+        doc.font('Helvetica-Bold').fontSize(6.8).fillColor('white');
         let xh = margenIzquierdo;
         headers.forEach((h, i) => {
-            doc.text(h, xh + 1, yPos + 3, { width: colWidths[i] - 2, align: 'center', lineGap: 0.5 });
+            doc.save();
+            doc.rect(xh, yPos, colWidths[i], HDR_H).clip();
+            doc.text(h, xh + 2, yPos + 4, { width: colWidths[i] - 4, align: 'center', lineGap: 1 });
+            doc.restore();
+            doc.moveTo(xh + colWidths[i], yPos).lineTo(xh + colWidths[i], yPos + HDR_H)
+               .strokeColor('#555555').lineWidth(0.4).stroke();
             xh += colWidths[i];
         });
-        doc.strokeColor('black');
-        const yLine = yPos + 28;
-        doc.moveTo(margenIzquierdo, yLine).lineTo(margenIzquierdo + tablaAncho, yLine)
-           .lineWidth(0.8).stroke();
-        doc.font('Helvetica').fontSize(FONT_SIZE);
-        return yLine + ROW_PAD;
+        doc.moveTo(margenIzquierdo, yPos + HDR_H)
+           .lineTo(margenIzquierdo + tablaAncho, yPos + HDR_H)
+           .strokeColor('black').lineWidth(1).stroke();
+        doc.font('Helvetica').fontSize(FONT_SIZE).fillColor('black');
+        return yPos + HDR_H + ROW_PAD;
     }
 
     function calcularAltoFila(rowData) {
         let maxAlto = LINE_HEIGHT + ROW_PAD * 2;
         rowData.forEach((cell, i) => {
-            const partes = String(cell).split('\n');
+            const texto  = String(cell);
+            const partes = texto.split('\n');
+            const esDestinosCol = (i === 15);
+            const numDest   = esDestinosCol ? partes.length : 0;
+            const lineGap   = (esDestinosCol && numDest > 3) ? 4 : 1;
+            const lineTotal = LINE_HEIGHT + lineGap;
             const charsPorLinea = Math.max(1, Math.floor(colWidths[i] / (FONT_SIZE * 0.52)));
             let lineas = 0;
             partes.forEach(p => { lineas += Math.max(1, Math.ceil((p.length || 1) / charsPorLinea)); });
-            const altoCol = lineas * (LINE_HEIGHT + 1) + ROW_PAD * 2;
+            const altoCol = lineas * lineTotal + ROW_PAD * 2;
             if (altoCol > maxAlto) maxAlto = altoCol;
         });
         return maxAlto;
     }
 
-    function dibujarResumenRecorrido(y, numeroRecorrido, piloto, placa, datos) {
-        y += 4;
-        const rend   = datos.galones > 0 ? (datos.distancia / datos.galones).toFixed(2) : '—';
-        const recEst = datos.recorridoEstimado != null ? `${datos.recorridoEstimado} km` : '—';
-        doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
-           .strokeColor('black').lineWidth(0.8).stroke();
-        y += 3;
-        doc.font('Helvetica-Bold').fontSize(6.8).fillColor('black');
-        doc.text(
-            `RECORRIDO ${numeroRecorrido}  ·  ${piloto}  ·  Placa: ${placa}  ·  ${datos.fechaInicio || '—'} → ${datos.fechaFin || '—'}`,
-            margenIzquierdo + 4, y, { width: tablaAncho - 8 }
-        );
-        y += 9;
-        doc.font('Helvetica').fontSize(6.5).fillColor('black');
-        doc.text(
-            `Galones: ${datos.galones.toFixed(2)}   ·   Distancia: ${datos.distancia.toLocaleString()} km  vs  Recorrido Estimado: ${recEst}   ·   Monto: Q${datos.monto.toFixed(2)}   ·   Rendimiento: ${rend} km/gal   ·   Ingresos: ${datos.ingresos}`,
-            margenIzquierdo + 4, y, { width: tablaAncho - 8, align: 'center' }
-        );
-        y += 9;
-        doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
-           .strokeColor('black').lineWidth(0.8).stroke();
-        return y + 5;
-    }
+    // Mismo bloque de resumen de recorrido que renderPDFTable, con "Conductor" extra
+    function dibujarResumenRecorrido(y, numeroRecorrido, placa, rec, conductor) {
+        if (!rec || rec.ingresos <= 0) return y;
 
-    function dibujarResumenConductor(y, piloto, totales) {
-        if (!totales || totales.ciclos === 0) return y;
-        y += 8;
+        // Verificar espacio suficiente para TODO el bloque de resumen antes de empezar a dibujar
+        const COMP_ESPERADO = rec.placaConsumo != null ? 26 : 0; // COMP_H=20 + gap=6
+        const ALTO_TOTAL    = 6 + 34 + 16 + 20 + 6 + COMP_ESPERADO; // gap+HDR_H+DAT_H+JUST_H+gap+COMP_H
+        if (y + ALTO_TOTAL > doc.page.height - doc.page.margins.bottom - 10) {
+            doc.addPage(); y = dibujarEncabezados(50);
+        }
+
+        y += 6;
+        const galRend = rec.galRendimiento != null ? rec.galRendimiento : rec.galones;
+        const rend   = galRend > 0 ? (rec.distancia / galRend).toFixed(2) : '—';
+        const recEst = rec.recorridoEstimado != null ? `${rec.recorridoEstimado} km` : '—';
+
+        const HDR_H = 34;
+        doc.rect(margenIzquierdo, y, tablaAncho, HDR_H).fill('#f0f0f0');
         doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
            .strokeColor('black').lineWidth(1).stroke();
-        y += 3;
-        doc.font('Helvetica-Bold').fontSize(7.5).fillColor('black');
-        doc.text(`RESUMEN CONDUCTOR: ${piloto}`, margenIzquierdo, y, { width: tablaAncho, align: 'center' });
-        y += 10;
-        doc.font('Helvetica').fontSize(7).fillColor('black');
-        const prom = totales.ciclos > 0 ? (totales.rendimientoSumCiclo / totales.ciclos).toFixed(2) : '—';
-        doc.text(`Galones: ${totales.galones.toFixed(2)}`,              margenIzquierdo + 30,  y);
-        doc.text(`Distancia: ${totales.distancia.toLocaleString()} km`, margenIzquierdo + 180, y);
-        doc.text(`Monto: Q${totales.monto.toFixed(2)}`,                 margenIzquierdo + 360, y);
-        doc.text(`Rend. prom. por recorrido: ${prom} km/gal`,           margenIzquierdo + 510, y);
-        y += 14;
-        doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
+
+        doc.save();
+        doc.rect(margenIzquierdo, y, 58, HDR_H).clip();
+        doc.font('Helvetica').fontSize(6).fillColor('#666666')
+           .text('RECORRIDO', margenIzquierdo + 4, y + 4, { lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(16).fillColor('black')
+           .text(`${numeroRecorrido}`, margenIzquierdo + 4, y + 11, { lineBreak: false });
+        doc.restore();
+        doc.moveTo(margenIzquierdo + 58, y + 4).lineTo(margenIzquierdo + 58, y + HDR_H - 4)
+           .strokeColor('#aaaaaa').lineWidth(0.5).stroke();
+
+        doc.save();
+        doc.rect(margenIzquierdo + 62, y, 110, HDR_H).clip();
+        doc.font('Helvetica').fontSize(6).fillColor('#666666')
+           .text('CONDUCTOR', margenIzquierdo + 62, y + 4, { lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('black')
+           .text(conductor || '—', margenIzquierdo + 62, y + 14, { lineBreak: false });
+        doc.restore();
+        doc.moveTo(margenIzquierdo + 172, y + 4).lineTo(margenIzquierdo + 172, y + HDR_H - 4)
+           .strokeColor('#aaaaaa').lineWidth(0.5).stroke();
+
+        doc.save();
+        doc.rect(margenIzquierdo + 176, y, 80, HDR_H).clip();
+        doc.font('Helvetica').fontSize(6).fillColor('#666666')
+           .text('PLACA', margenIzquierdo + 176, y + 4, { lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(11).fillColor('black')
+           .text(`${placa}`, margenIzquierdo + 176, y + 13, { lineBreak: false });
+        doc.restore();
+        doc.moveTo(margenIzquierdo + 256, y + 4).lineTo(margenIzquierdo + 256, y + HDR_H - 4)
+           .strokeColor('#aaaaaa').lineWidth(0.5).stroke();
+
+        const tipoCamion = rec.placaDescripcion || '—';
+        doc.save();
+        doc.rect(margenIzquierdo + 260, y, 110, HDR_H).clip();
+        doc.font('Helvetica').fontSize(6).fillColor('#666666')
+           .text('TIPO CAMIÓN', margenIzquierdo + 260, y + 4, { lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(8).fillColor('black')
+           .text(tipoCamion, margenIzquierdo + 260, y + 14, { lineBreak: false });
+        doc.restore();
+        doc.moveTo(margenIzquierdo + 370, y + 4).lineTo(margenIzquierdo + 370, y + HDR_H - 4)
+           .strokeColor('#aaaaaa').lineWidth(0.5).stroke();
+
+        const tonelaje = rec.placaTonelaje != null ? `${rec.placaTonelaje} ton` : '—';
+        doc.save();
+        doc.rect(margenIzquierdo + 374, y, 80, HDR_H).clip();
+        doc.font('Helvetica').fontSize(6).fillColor('#666666')
+           .text('TONELAJE', margenIzquierdo + 374, y + 4, { lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('black')
+           .text(tonelaje, margenIzquierdo + 374, y + 14, { lineBreak: false });
+        doc.restore();
+        doc.moveTo(margenIzquierdo + 454, y + 4).lineTo(margenIzquierdo + 454, y + HDR_H - 4)
+           .strokeColor('#aaaaaa').lineWidth(0.5).stroke();
+
+        const consumo = rec.placaConsumo != null ? `${rec.placaConsumo} km/gal` : '—';
+        doc.save();
+        doc.rect(margenIzquierdo + 458, y, 100, HDR_H).clip();
+        doc.font('Helvetica').fontSize(6).fillColor('#666666')
+           .text('PARÁMETRO CONSUMO', margenIzquierdo + 458, y + 4, { lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('black')
+           .text(consumo, margenIzquierdo + 458, y + 14, { lineBreak: false });
+        doc.restore();
+
+        doc.moveTo(margenIzquierdo, y + HDR_H).lineTo(margenIzquierdo + tablaAncho, y + HDR_H)
            .strokeColor('black').lineWidth(1).stroke();
-        return y + 8;
+        y += HDR_H;
+
+        const DAT_H = 16;
+        doc.rect(margenIzquierdo, y, tablaAncho, DAT_H).fill('#f5f5f5');
+        doc.save();
+        doc.rect(margenIzquierdo, y, tablaAncho, DAT_H).clip();
+        doc.font('Helvetica-Bold').fontSize(7).fillColor('black');
+        const label = `Galones: ${rec.galones.toFixed(2)}   ·   Distancia: ${rec.distancia.toLocaleString()} km   vs   Recorrido Estimado: ${recEst}   ·   Monto: Q${rec.monto.toFixed(2)}   ·   Rendimiento: ${rend} km/gal   ·   Ingresos: ${rec.ingresos}`;
+        doc.text(label, margenIzquierdo + 8, y + 4, { width: tablaAncho - 16, align: 'center', lineBreak: false });
+        doc.restore();
+        doc.moveTo(margenIzquierdo, y + DAT_H).lineTo(margenIzquierdo + tablaAncho, y + DAT_H)
+           .strokeColor('black').lineWidth(0.8).stroke();
+        y += DAT_H;
+
+        {
+            const estBase   = rec.recorridoEstimado != null ? rec.recorridoEstimado : 0;
+            const diff      = rec.distancia - estBase;
+            const superaEst = diff > 0;
+            const JUST_H    = 20;
+            const justColor = superaEst ? '#c62828' : '#2e7d32';
+            const justBg    = superaEst ? '#fff0f0' : '#e8f5e9';
+            const estLabel  = rec.recorridoEstimado != null ? `${rec.recorridoEstimado} km` : 'no definido';
+            const justMsg   = superaEst
+                ? `Justificacion   La distancia recorrida (${rec.distancia.toLocaleString()} km) supera el recorrido estimado (${estLabel}) por ${diff.toLocaleString()} km.`
+                : `Justificacion   La distancia recorrida (${rec.distancia.toLocaleString()} km) esta dentro del recorrido estimado (${estLabel}).`;
+            doc.rect(margenIzquierdo, y, tablaAncho, JUST_H).fill(justBg);
+            doc.rect(margenIzquierdo, y, 5, JUST_H).fill(justColor);
+            doc.save();
+            doc.rect(margenIzquierdo, y, tablaAncho, JUST_H).clip();
+            doc.font('Helvetica-Bold').fontSize(7.5).fillColor(justColor)
+               .text(justMsg, margenIzquierdo + 14, y + 6, { width: tablaAncho - 22, lineBreak: false });
+            doc.restore();
+            doc.moveTo(margenIzquierdo, y + JUST_H).lineTo(margenIzquierdo + tablaAncho, y + JUST_H)
+               .strokeColor(justColor).lineWidth(0.8).stroke();
+            doc.strokeColor('black');
+            y += JUST_H;
+        }
+        y += 6;
+        if (rec.placaConsumo != null) {
+            const rendNum    = parseFloat(rend);
+            const consumoNum = parseFloat(rec.placaConsumo);
+            const esEficiente = rendNum >= consumoNum;
+            const COMP_H = 20;
+            doc.rect(margenIzquierdo, y, tablaAncho, COMP_H).fill(esEficiente ? '#e8f5e9' : '#ffebee');
+            doc.rect(margenIzquierdo, y, 5, COMP_H).fill(esEficiente ? '#2e7d32' : '#c62828');
+            const colorComp  = esEficiente ? '#2e7d32' : '#c62828';
+            const estadoComp = esEficiente ? 'EFICIENTE' : 'POR DEBAJO DEL PARAMETRO';
+            const signo      = esEficiente ? '+' : '-';
+            const difAbs     = Math.abs(rendNum - consumoNum).toFixed(2);
+            const msgComp    = `${estadoComp}   Parametro Consumo: ${consumoNum} km/gal   Rendimiento: ${rendNum} km/gal   Diferencia: ${signo}${difAbs} km/gal`;
+            doc.save();
+            doc.rect(margenIzquierdo, y, tablaAncho, COMP_H).clip();
+            doc.font('Helvetica-Bold').fontSize(7.5).fillColor(colorComp)
+               .text('PARAMETRO CONSUMO vs RENDIMIENTO   ', margenIzquierdo + 14, y + 5,
+                     { continued: true, lineBreak: false });
+            doc.font('Helvetica').fillColor(colorComp).text(msgComp, { lineBreak: false });
+            doc.restore();
+            doc.moveTo(margenIzquierdo, y + COMP_H).lineTo(margenIzquierdo + tablaAncho, y + COMP_H)
+               .strokeColor(colorComp).lineWidth(0.8).stroke();
+            doc.strokeColor('black');
+            y += COMP_H;
+        }
+        return y;
     }
 
+    // ── rendCicloMap para todos los registros ──
     const rendCicloMap = calcularRendimientosCiclo(results.map(r => ({
         id: r.id, placa: r.placa, tipo_ingreso: r.tipo_ingreso,
-        distancia_recorrida: r.distancia_recorrida, galones_consumidos: r.galones_consumidos
+        distancia_recorrida: r.distancia_recorrida, galones_consumidos: r.galones_consumidos,
+        km_inicial: r.km_inicial, km_actual: r.km_actual
     })));
 
-    // ── PASADA 1: construir estructura piloto → recorridos (en orden ASC) ──
-    // pilotosOrden: orden de aparición
-    // pilotoData[piloto]: { recorridos: [{ resumen, filas[] }], totales }
-    const pilotosOrden = [];
-    const pilotoData   = {};
-    const cicloActualMap = {};  // clave "piloto|placa" → recorrido en construcción
+    // ── PASADA 1: misma lógica de ciclos que renderPDFTable, por conductor ──
+    function construirCiclosPorPlaca(rowsList) {
+        const placasOrden    = [];
+        const placaData      = {};
+        const cicloActualMap = {};
 
-    function cerrarRecorrido(clave) {
-        const rec = cicloActualMap[clave];
-        if (!rec) return;
-        const [piloto] = clave.split('|');
-        pilotoData[piloto].recorridos.push({ resumen: rec, filas: rec._filas });
-        delete rec._filas;
-        cicloActualMap[clave] = null;
+        function cerrarRecorrido(placa) {
+            const rec = cicloActualMap[placa];
+            if (rec) {
+                const filas = rec._filas || [];
+                delete rec._filas;
+                if (rec.ingresos > 0) placaData[placa].recorridos.push({ resumen: rec, filas });
+                cicloActualMap[placa] = null;
+            }
+        }
+
+        rowsList.forEach(row => {
+            const tipoValido = row.tipo_ingreso === 'primer_ingreso' ||
+                               row.tipo_ingreso === 'ingreso_intermedio' ||
+                               row.tipo_ingreso === 'ultimo_ingreso'    ||
+                               row.tipo_ingreso === 'ingreso_adicional';
+            if (!tipoValido) return;
+
+            const esUltimo  = row.tipo_ingreso === 'ultimo_ingreso' || row.tipo_ingreso === 'ingreso_adicional';
+            const esPrimero = row.tipo_ingreso === 'primer_ingreso';
+            const esInicio  = esPrimero && (!row.galones_consumidos || Number(row.galones_consumidos) === 0);
+            const placa     = row.placa;
+
+            if (!placaData[placa]) {
+                placasOrden.push(placa);
+                placaData[placa] = {
+                    recorridos: [],
+                    totales: { galones: 0, distancia: 0, monto: 0, rendimientoSum: 0, count: 0 }
+                };
+            }
+            if (!esInicio) {
+                placaData[placa].totales.galones   += Number(row.galones_consumidos);
+                placaData[placa].totales.distancia += calcDistRow(row);
+                placaData[placa].totales.monto     += Number(row.monto);
+                if (esUltimo && rendCicloMap.has(row.id) && rendCicloMap.get(row.id) != null) {
+                    placaData[placa].totales.rendimientoSum += parseFloat(rendCicloMap.get(row.id));
+                    placaData[placa].totales.count++;
+                }
+            }
+            if (esPrimero) {
+                const recEstPrevio = cicloActualMap[placa] ? cicloActualMap[placa].recorridoEstimado : null;
+                if (cicloActualMap[placa]) cerrarRecorrido(placa);
+                cicloActualMap[placa] = {
+                    galones: 0, distancia: 0, monto: 0, ingresos: 0,
+                    fechaInicio: row.fecha_formateada,
+                    maxId: row.id, maxFecha: row.fecha ? new Date(row.fecha) : new Date(0),
+                    recorridoEstimado: row.recorrido_estimado != null ? row.recorrido_estimado : recEstPrevio,
+                    placaDescripcion: row.placa_descripcion || '—',
+                    placaTonelaje:    row.placa_tonelaje,
+                    placaConsumo:     row.placa_consumo_estimado,
+                    _filas: []
+                };
+            } else if (!cicloActualMap[placa]) {
+                cicloActualMap[placa] = {
+                    galones: 0, distancia: 0, monto: 0, ingresos: 0,
+                    fechaInicio: row.fecha_formateada,
+                    maxId: row.id, maxFecha: row.fecha ? new Date(row.fecha) : new Date(0),
+                    recorridoEstimado: null,
+                    placaDescripcion: row.placa_descripcion || '—',
+                    placaTonelaje:    row.placa_tonelaje,
+                    placaConsumo:     row.placa_consumo_estimado,
+                    _filas: []
+                };
+            }
+            if (row.id > cicloActualMap[placa].maxId) cicloActualMap[placa].maxId = row.id;
+            const rowFecha = row.fecha ? new Date(row.fecha) : new Date(0);
+            if (rowFecha > cicloActualMap[placa].maxFecha) cicloActualMap[placa].maxFecha = rowFecha;
+            if (!esInicio) {
+                cicloActualMap[placa].galones += Number(row.galones_consumidos);
+                cicloActualMap[placa].monto   += Number(row.monto);
+                cicloActualMap[placa].ingresos++;
+            }
+            if (!esInicio || esUltimo) cicloActualMap[placa].distancia += calcDistRow(row);
+            cicloActualMap[placa]._filas.push(row);
+            if (esUltimo) cerrarRecorrido(placa);
+        });
+        Object.keys(cicloActualMap).forEach(p => { if (cicloActualMap[p]) cerrarRecorrido(p); });
+
+        placasOrden.sort((a, b) => {
+            const maxA = placaData[a].recorridos.reduce((m, c) => { const f = c.resumen.maxFecha || new Date(0); return f > m ? f : m; }, new Date(0));
+            const maxB = placaData[b].recorridos.reduce((m, c) => { const f = c.resumen.maxFecha || new Date(0); return f > m ? f : m; }, new Date(0));
+            return maxB - maxA;
+        });
+        return { placasOrden, placaData };
     }
 
+    // Agrupar resultados por conductor (en orden de aparición)
+    const conductoresOrden = [];
+    const conductorGroups  = {};
     results.forEach(row => {
-        const esInicio       = !row.galones_consumidos || Number(row.galones_consumidos) === 0;
-        const esUltimo       = row.tipo_ingreso === 'ultimo_ingreso' || row.tipo_ingreso === 'ingreso_adicional';
-        const esPrimero      = row.tipo_ingreso === 'primer_ingreso';
-        const esIntermedio   = row.tipo_ingreso === 'ingreso_intermedio';
-        const clave          = `${row.piloto}|${row.placa}`;
-
-        if (!pilotoData[row.piloto]) {
-            pilotosOrden.push(row.piloto);
-            pilotoData[row.piloto] = {
-                recorridos: [],
-                totales: { galones: 0, distancia: 0, monto: 0, rendimientoSumCiclo: 0, ciclos: 0 }
-            };
-        }
-
-        // Acumular totales del conductor
-        if (!esInicio) {
-            pilotoData[row.piloto].totales.galones   += Number(row.galones_consumidos);
-            pilotoData[row.piloto].totales.distancia += Number(row.distancia_recorrida);
-            pilotoData[row.piloto].totales.monto     += Number(row.monto);
-            if (esUltimo && rendCicloMap.has(row.id) && rendCicloMap.get(row.id) != null) {
-                pilotoData[row.piloto].totales.rendimientoSumCiclo += parseFloat(rendCicloMap.get(row.id));
-                pilotoData[row.piloto].totales.ciclos++;
-            }
-        }
-
-        // Gestión del recorrido activo para esta placa
-        if (esPrimero) {
-            if (cicloActualMap[clave] && cicloActualMap[clave].galones > 0) {
-                cerrarRecorrido(clave);
-            }
-            cicloActualMap[clave] = {
-                galones: 0, distancia: 0, monto: 0, ingresos: 0,
-                fechaInicio: row.fecha_formateada, fechaFin: '—',
-                recorridoEstimado: row.recorrido_estimado != null ? row.recorrido_estimado : null,
-                _filas: []
-            };
-            if (!esInicio) {
-                cicloActualMap[clave].galones   += Number(row.galones_consumidos);
-                cicloActualMap[clave].distancia += Number(row.distancia_recorrida);
-                cicloActualMap[clave].monto     += Number(row.monto);
-                cicloActualMap[clave].ingresos++;
-            }
-        } else if ((esIntermedio || esUltimo) && cicloActualMap[clave] && !esInicio) {
-            cicloActualMap[clave].galones   += Number(row.galones_consumidos);
-            cicloActualMap[clave].distancia += Number(row.distancia_recorrida);
-            cicloActualMap[clave].monto     += Number(row.monto);
-            cicloActualMap[clave].ingresos++;
-            if (esUltimo) cicloActualMap[clave].fechaFin = row.fecha_formateada;
-        } else if (esUltimo && !cicloActualMap[clave] && !esInicio) {
-            cicloActualMap[clave] = {
-                galones:    Number(row.galones_consumidos),
-                distancia:  Number(row.distancia_recorrida),
-                monto:      Number(row.monto),
-                ingresos:   1,
-                fechaInicio: row.fecha_formateada,
-                fechaFin:    row.fecha_formateada,
-                recorridoEstimado: row.recorrido_estimado != null ? row.recorrido_estimado : null,
-                _filas: []
-            };
-        }
-
-        // Agregar fila al recorrido activo
-        if (cicloActualMap[clave]) {
-            cicloActualMap[clave]._filas.push(row);
-        } else {
-            pilotoData[row.piloto].recorridos.push({ resumen: null, filas: [row] });
-        }
-
-        // Cerrar al detectar ultimo_ingreso
-        if (esUltimo && cicloActualMap[clave] && cicloActualMap[clave].galones > 0) {
-            cerrarRecorrido(clave);
-        }
+        const c = row.piloto || '— Sin Conductor';
+        if (!conductorGroups[c]) { conductoresOrden.push(c); conductorGroups[c] = []; }
+        conductorGroups[c].push(row);
     });
 
-    // Cerrar recorridos abiertos al final
-    Object.keys(cicloActualMap).forEach(clave => {
-        if (cicloActualMap[clave] && cicloActualMap[clave].galones > 0) {
-            cerrarRecorrido(clave);
-        }
-    });
-
-    // ── PASADA 2: renderizar — cada conductor con sus recorridos en orden inverso ──
+    // ── PASADA 2: renderizar ──
     let y = startY;
-    y = dibujarEncabezados(y);
 
-    pilotosOrden.forEach(piloto => {
-        const { recorridos, totales } = pilotoData[piloto];
-        const recorridosInversos = [...recorridos].reverse();
-        let numRecorrido = recorridos.length;
+    conductoresOrden.forEach((conductor, idx) => {
+        const { placasOrden, placaData } = construirCiclosPorPlaca(conductorGroups[conductor]);
 
-        recorridosInversos.forEach(({ resumen, filas }) => {
-            const filasInversas = [...filas].reverse();
+        // Saltar conductores sin ciclos renderizables (evita páginas vacías)
+        const tieneData = placasOrden.some(p =>
+            (placaData[p].recorridos && placaData[p].recorridos.length > 0) ||
+            (placaData[p].totales    && placaData[p].totales.count > 0)
+        );
+        if (!tieneData) return;
 
-            filasInversas.forEach(row => {
-                const esInicio     = !row.galones_consumidos || Number(row.galones_consumidos) === 0;
-                const esUltimo     = row.tipo_ingreso === 'ultimo_ingreso' || row.tipo_ingreso === 'ingreso_adicional';
-                const esPrimero    = row.tipo_ingreso === 'primer_ingreso';
-                const esIntermedio = row.tipo_ingreso === 'ingreso_intermedio';
+        // Separador / nueva página entre conductores
+        // Se necesita espacio para: header azul (20) + encabezados columnas (32) + al menos 1 fila (16)
+        const ESPACIO_MIN_CONDUCTOR = 20 + 32 + 16;
+        if (idx > 0) {
+            if (y + ESPACIO_MIN_CONDUCTOR > doc.page.height - doc.page.margins.bottom - 10) {
+                doc.addPage(); y = 50;
+            } else {
+                y += 8;
+                doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
+                   .strokeColor('black').lineWidth(1.5).stroke();
+                y += 8;
+            }
+        } else {
+            // Primer conductor: verificar que haya espacio mínimo
+            if (y + ESPACIO_MIN_CONDUCTOR > doc.page.height - doc.page.margins.bottom - 10) {
+                doc.addPage(); y = 50;
+            }
+        }
 
-                let rendCol;
-                if (esUltimo) {
-                    const rc = rendCicloMap.get(row.id);
-                    rendCol = rc != null ? rc : '—';
-                } else if (esPrimero || esIntermedio) {
-                    rendCol = '—';
-                } else {
-                    rendCol = esInicio ? '—' : Number(row.rendimiento).toFixed(2);
+        // Cabecera azul del conductor + encabezados columnas (siempre juntos)
+        const HDR_C = 20;
+        doc.rect(margenIzquierdo, y, tablaAncho, HDR_C).fill('#1565C0');
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('white')
+           .text(`CONDUCTOR: ${conductor}`, margenIzquierdo + 8, y + 5,
+                 { width: tablaAncho - 16, align: 'left', lineBreak: false });
+        y += HDR_C;
+        doc.font('Helvetica').fillColor('black');
+        y = dibujarEncabezados(y);
+
+        placasOrden.forEach(placa => {
+            const { recorridos, totales } = placaData[placa];
+            const ciclosOrdenados = [...recorridos].sort((a, b) => {
+                const fa = (a.resumen && a.resumen.maxId) ? a.resumen.maxId : 0;
+                const fb = (b.resumen && b.resumen.maxId) ? b.resumen.maxId : 0;
+                return fb - fa;
+            });
+            let numRecorrido = recorridos.length;
+
+            ciclosOrdenados.forEach(({ resumen, filas }, cicloIdx) => {
+                const galSinPrimero = filas
+                    .filter(r => r.tipo_ingreso !== 'primer_ingreso')
+                    .reduce((s, r) => s + (Number(r.galones_consumidos ?? r.galones ?? 0) || 0), 0);
+                const cicloPrevio = cicloIdx > 0 ? ciclosOrdenados[cicloIdx - 1] : null;
+                const galPrimerPrevio = cicloPrevio
+                    ? (() => { const fp = cicloPrevio.filas.find(r => r.tipo_ingreso === 'primer_ingreso'); return fp ? (Number(fp.galones_consumidos ?? fp.galones ?? 0) || 0) : 0; })()
+                    : 0;
+                resumen.galRendimiento = galSinPrimero + galPrimerPrevio;
+                resumen.galones        = resumen.galRendimiento;
+
+                if (cicloIdx > 0) {
+                    if (y + 60 > doc.page.height - doc.page.margins.bottom - 10) {
+                        doc.addPage(); y = dibujarEncabezados(50);
+                    } else {
+                        y += 8;
+                        doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
+                           .strokeColor('black').lineWidth(1.2).stroke();
+                        y += 8;
+                        y = dibujarEncabezados(y);
+                    }
                 }
 
-                const tc = row.tipo_combustible || 'N/A';
-                const destinosExtra = [
-                    row.destino_1, row.destino_2, row.destino_3,
-                    row.destino_4, row.destino_5, row.destino_6
-                ].filter(d => d && d !== '—').join('\n') || '—';
+                filas.forEach(row => {
+                    const esInicio     = !row.galones_consumidos || Number(row.galones_consumidos) === 0;
+                    const esUltimo     = row.tipo_ingreso === 'ultimo_ingreso' || row.tipo_ingreso === 'ingreso_adicional';
+                    const esPrimero    = row.tipo_ingreso === 'primer_ingreso';
+                    const esIntermedio = row.tipo_ingreso === 'ingreso_intermedio';
 
-                const rowData = [
-                    row.piloto,
-                    formatearTipoIngreso(row.tipo_ingreso),
-                    row.placa,
-                    Number(row.km_inicial).toLocaleString(),
-                    Number(row.km_actual).toLocaleString(),
-                    esInicio ? '—' : Number(row.distancia_recorrida).toLocaleString(),
-                    (esPrimero && row.recorrido_estimado != null) ? `${row.recorrido_estimado} km` : '—',
-                    esInicio ? '—' : Number(row.galones_consumidos).toFixed(2),
-                    tc.length > 10 ? tc.substring(0, 9) + '.' : tc,
-                    rendCol,
-                    esPrimero  ? (row.numero_vale    || '—') : '—',
-                    (esIntermedio || esUltimo) ? (row.numero_factura || '—') : '—',
-                    esInicio ? '—' : 'Q' + Number(row.monto).toFixed(2),
-                    esPrimero ? (row.proyecto || '—') : '—',
-                    row.fecha_formateada || '—',
-                    esPrimero ? destinosExtra : '—'
-                ];
+                    let rendCol;
+                    if (esUltimo) {
+                        const rc = rendCicloMap.get(row.id);
+                        rendCol = rc != null ? rc : '—';
+                    } else if (esPrimero || esIntermedio) {
+                        rendCol = '—';
+                    } else {
+                        rendCol = esInicio ? '—' : Number(row.rendimiento).toFixed(2);
+                    }
 
-                const altoFila = calcularAltoFila(rowData);
-                if (y + altoFila > 530) { doc.addPage(); y = dibujarEncabezados(70); }
+                    const tc = row.tipo_combustible || 'N/A';
+                    const destinosExtra = [
+                        row.destino_1, row.destino_2, row.destino_3,
+                        row.destino_4, row.destino_5, row.destino_6
+                    ].filter(d => d && d !== '—').join('\n') || '—';
 
-                let x = margenIzquierdo;
-                rowData.forEach((cell, i) => {
-                    doc.font('Helvetica').fontSize(FONT_SIZE).fillColor('black')
-                       .text(String(cell), x + 1, y + ROW_PAD, { width: colWidths[i] - 2, align: 'center', lineGap: 1 });
-                    x += colWidths[i];
+                    const rowData = [
+                        row.piloto || '—',
+                        row.placa,
+                        Number(row.km_inicial).toLocaleString(),
+                        Number(row.km_actual).toLocaleString(),
+                        esInicio ? '—' : calcDistRow(row).toLocaleString(),
+                        row.recorrido_estimado != null ? String(row.recorrido_estimado) + ' km' : '—',
+                        esInicio ? '—' : Number(row.galones_consumidos).toFixed(2),
+                        tc.length > 11 ? tc.substring(0, 10) + '.' : tc,
+                        rendCol,
+                        row.numero_vale    || '—',
+                        row.numero_factura || '—',
+                        esInicio ? '—' : 'Q' + Number(row.monto).toFixed(2),
+                        formatearTipoIngreso(row.tipo_ingreso),
+                        row.proyecto || '—',
+                        row.fecha_formateada || '—',
+                        destinosExtra
+                    ];
+
+                    const altoFila = calcularAltoFila(rowData);
+                    if (y + altoFila > doc.page.height - doc.page.margins.bottom - 10) {
+                        doc.addPage(); y = dibujarEncabezados(50);
+                    }
+
+                    const bgColor = esPrimero ? '#f7f7f7' : '#ffffff';
+                    doc.rect(margenIzquierdo, y, tablaAncho, altoFila).fill(bgColor);
+                    let x = margenIzquierdo;
+                    rowData.forEach((cell, i) => {
+                        const texto = (cell === null || cell === undefined || cell === '') ? '—' : String(cell);
+                        doc.save();
+                        doc.rect(x, y, colWidths[i], altoFila).clip();
+                        doc.font('Helvetica').fontSize(FONT_SIZE).fillColor('black')
+                           .text(texto, x + 3, y + ROW_PAD,
+                                 { width: colWidths[i] - 6, align: 'center', lineBreak: true, lineGap: 1 });
+                        doc.restore();
+                        doc.moveTo(x + colWidths[i], y).lineTo(x + colWidths[i], y + altoFila)
+                           .strokeColor('#dddddd').lineWidth(0.3).stroke();
+                        x += colWidths[i];
+                    });
+                    doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo, y + altoFila)
+                       .strokeColor('#dddddd').lineWidth(0.3).stroke();
+                    y += altoFila;
+                    doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
+                       .strokeColor('#aaaaaa').lineWidth(0.4).stroke();
                 });
-                y += altoFila;
-                doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
-                   .strokeColor('#cccccc').lineWidth(0.25).stroke().strokeColor('black').lineWidth(0.8);
+
+                if (resumen && resumen.ingresos > 0) {
+                    // dibujarResumenRecorrido maneja su propio control de página
+                    y = dibujarResumenRecorrido(y, numRecorrido, placa, resumen, conductor);
+                }
+                numRecorrido--;
             });
 
-            // Resumen del recorrido después de sus filas
-            if (resumen && resumen.galones > 0) {
-                const placaRecorrido = filas.length > 0 ? filas[0].placa : '';
-                if (y + 25 > 530) { doc.addPage(); y = dibujarEncabezados(70); }
-                y = dibujarResumenRecorrido(y, numRecorrido, piloto, placaRecorrido, resumen);
+            if (totales.count > 0) {
+                if (y + 36 > doc.page.height - doc.page.margins.bottom - 10) {
+                    doc.addPage(); y = dibujarEncabezados(50);
+                }
+                y = mostrarTotalesPorPlaca(doc, margenIzquierdo, tablaAncho, y, placa, { [placa]: totales });
             }
-            numRecorrido--;
         });
-
-        // Resumen del conductor al final
-        if (totales.ciclos > 0) {
-            if (y + 40 > 530) { doc.addPage(); y = dibujarEncabezados(70); }
-            y = dibujarResumenConductor(y, piloto, totales);
-        }
     });
 
     y += 12;
@@ -3916,51 +4111,55 @@ function renderPDFTableConductor(doc, results, startY) {
 
 /* =========================================
    HELPER — EXCEL REPORTE POR CONDUCTOR
+   Misma estructura que buildExcelWorkbook con columna "Conductor"
 ========================================= */
 async function buildExcelConductor(results, sufijo) {
-    const workbook  = new ExcelJS.Workbook();
-    const ws        = workbook.addWorksheet('Consumo por Conductor');
-    const wsResumen = workbook.addWorksheet('Resumen por Conductor');
-    const wsCiclos  = workbook.addWorksheet('Resumen por Ciclo');
+    const workbook     = new ExcelJS.Workbook();
+    const worksheet    = workbook.addWorksheet('Consumo por Conductor');
+    const resumenSheet = workbook.addWorksheet('Resumen por Conductor');
 
-    ws.mergeCells('A1:T1');
-    ws.getRow(1).getCell(1).value     = 'REPORTE DE CONSUMO POR CONDUCTOR' + (sufijo ? ' - ' + sufijo : '');
-    ws.getRow(1).getCell(1).font      = { bold: true, size: 14 };
-    ws.getRow(1).getCell(1).alignment = { horizontal: 'center' };
+    const titulo = sufijo
+        ? `REPORTE DE CONSUMO POR CONDUCTOR - ${sufijo}`
+        : 'REPORTE DE CONSUMO POR CONDUCTOR';
 
-    ws.columns = [
-        { header: 'Conductor',           key: 'piloto',              width: 24 },
-        { header: 'Tipo de Ingreso',     key: 'tipo_ingreso',        width: 20 },
-        { header: 'Placa',               key: 'placa',               width: 14 },
-        { header: 'Km Inicial',          key: 'km_inicial',          width: 13 },
-        { header: 'Km Actual',           key: 'km_actual',           width: 13 },
-        { header: 'Distancia (km)',      key: 'distancia_recorrida', width: 15 },
-        { header: 'Rec. Estimado km',    key: 'recorrido_estimado',  width: 15 },
-        { header: 'Galones',             key: 'galones_consumidos',  width: 12 },
-        { header: 'Tipo Combustible',    key: 'tipo_combustible',    width: 18 },
-        { header: 'Rendimiento km/gal',  key: 'rendimiento',         width: 18 },
-        { header: 'N° Vale',             key: 'numero_vale',         width: 16 },
-        { header: 'N° Factura',          key: 'numero_factura',      width: 18 },
-        { header: 'Monto (Q)',           key: 'monto',               width: 12 },
-        { header: 'Proyecto',            key: 'proyecto',            width: 22 },
-        { header: 'Fecha',               key: 'fecha',               width: 20 },
-        { header: 'Dia',                 key: 'dia_semana',          width: 12 },
-        { header: 'Destino 1',           key: 'destino_1',           width: 22 },
-        { header: 'Destino 2',           key: 'destino_2',           width: 22 },
-        { header: 'Destino 3',           key: 'destino_3',           width: 22 },
-        { header: 'Destinos 4-6',        key: 'destinos_extra',      width: 30 }
+    worksheet.mergeCells('A1:W1');
+    worksheet.getRow(1).getCell(1).value     = titulo;
+    worksheet.getRow(1).getCell(1).font      = { bold: true, size: 14 };
+    worksheet.getRow(1).getCell(1).alignment = { horizontal: 'center' };
+
+    worksheet.columns = [
+        { header: 'Conductor',            key: 'piloto',              width: 24 },
+        { header: 'Placa',                key: 'placa',               width: 14 },
+        { header: 'Km Inicial',           key: 'km_inicial',          width: 13 },
+        { header: 'Km Actual',            key: 'km_actual',           width: 13 },
+        { header: 'Distancia (km)',        key: 'distancia_recorrida', width: 15 },
+        { header: 'Recorrido Est.(km)',   key: 'recorrido_estimado',  width: 16 },
+        { header: 'Galones',              key: 'galones_consumidos',  width: 12 },
+        { header: 'Tipo Combustible',     key: 'tipo_combustible',    width: 18 },
+        { header: 'Rendimiento (km/gal)', key: 'rendimiento',         width: 18 },
+        { header: 'N Vale',               key: 'numero_vale',         width: 14 },
+        { header: 'N Factura',            key: 'numero_factura',      width: 18 },
+        { header: 'Monto (Q)',            key: 'monto',               width: 12 },
+        { header: 'Tipo de Ingreso',      key: 'tipo_ingreso',        width: 20 },
+        { header: 'Proyecto',             key: 'proyecto',            width: 22 },
+        { header: 'Fecha',                key: 'fecha',               width: 20 },
+        { header: 'Dia',                  key: 'dia_semana',          width: 12 },
+        { header: 'Destino 1',            key: 'destino_1',           width: 22 },
+        { header: 'Destino 2',            key: 'destino_2',           width: 22 },
+        { header: 'Destino 3',            key: 'destino_3',           width: 22 },
+        { header: 'Destino 4',            key: 'destino_4',           width: 22 },
+        { header: 'Destino 5',            key: 'destino_5',           width: 22 },
+        { header: 'Destino 6',            key: 'destino_6',           width: 22 }
     ];
 
-    ws.getRow(2).font = { color: { argb: 'FFFFFFFF' }, bold: true };
-    ws.getRow(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1565C0' } };
+    worksheet.getRow(2).font = { color: { argb: 'FFFFFFFF' }, bold: true };
+    worksheet.getRow(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1565C0' } };
 
-    const rendCicloMap = calcularRendimientosCiclo(results.map(r => ({
+    const rendCicloMapExcel = calcularRendimientosCiclo(results.map(r => ({
         id: r.id, placa: r.placa, tipo_ingreso: r.tipo_ingreso,
-        distancia_recorrida: r.distancia_recorrida, galones_consumidos: r.galones_consumidos
+        distancia_recorrida: r.distancia_recorrida, galones_consumidos: r.galones_consumidos,
+        km_inicial: r.km_inicial, km_actual: r.km_actual
     })));
-
-    const ciclosData = [];
-    let cicloActual  = null;
 
     results.forEach(row => {
         const esInicio     = !row.galones_consumidos || Number(row.galones_consumidos) === 0;
@@ -3970,7 +4169,7 @@ async function buildExcelConductor(results, sufijo) {
 
         let rendCol;
         if (esUltimo) {
-            const rc = rendCicloMap.get(row.id);
+            const rc = rendCicloMapExcel.get(row.id);
             rendCol = rc != null ? parseFloat(rc) : '—';
         } else if (esPrimero || esIntermedio) {
             rendCol = '—';
@@ -3978,146 +4177,90 @@ async function buildExcelConductor(results, sufijo) {
             rendCol = esInicio ? '—' : Number(row.rendimiento).toFixed(2);
         }
 
-        if (esPrimero) {
-            if (cicloActual) ciclosData.push({ ...cicloActual, cerrado: false });
-            cicloActual = { piloto: row.piloto, placa: row.placa, galones: 0, distancia: 0, monto: 0, fechaInicio: row.fecha_formateada, fechaFin: '—', cerrado: false };
-            if (!esInicio) {
-                cicloActual.galones   += Number(row.galones_consumidos);
-                cicloActual.distancia += Number(row.distancia_recorrida);
-                cicloActual.monto     += Number(row.monto);
-            }
-        } else if ((esIntermedio || esUltimo) && cicloActual && !esInicio) {
-            cicloActual.galones   += Number(row.galones_consumidos);
-            cicloActual.distancia += Number(row.distancia_recorrida);
-            cicloActual.monto     += Number(row.monto);
-            if (esUltimo) {
-                cicloActual.fechaFin = row.fecha_formateada;
-                cicloActual.cerrado  = true;
-                const rend = cicloActual.galones > 0 ? (cicloActual.distancia / cicloActual.galones).toFixed(2) : '—';
-                cicloActual.rendimiento = rend;
-                ciclosData.push({ ...cicloActual });
-                cicloActual = null;
-            }
-        }
-
-        const destinosExtra46 = [row.destino_4, row.destino_5, row.destino_6]
-            .filter(d => d && d !== '—').join(' / ') || '—';
-
-        ws.addRow({
+        const excelRow = worksheet.addRow({
             piloto:              row.piloto,
-            tipo_ingreso:        formatearTipoIngreso(row.tipo_ingreso),
             placa:               row.placa,
             km_inicial:          row.km_inicial,
             km_actual:           row.km_actual,
-            distancia_recorrida: esInicio ? '—' : Number(row.distancia_recorrida).toLocaleString(),
-            recorrido_estimado:  (esPrimero && row.recorrido_estimado != null) ? row.recorrido_estimado : '—',
+            distancia_recorrida: esInicio ? '—' : calcDistRow(row).toLocaleString(),
+            recorrido_estimado:  row.recorrido_estimado != null ? row.recorrido_estimado : '—',
             galones_consumidos:  esInicio ? '—' : Number(row.galones_consumidos).toFixed(2),
             tipo_combustible:    row.tipo_combustible || 'N/A',
             rendimiento:         rendCol,
-            numero_vale:         esPrimero  ? (row.numero_vale    || '—') : '—',
-            numero_factura:      (esIntermedio || esUltimo) ? (row.numero_factura || '—') : '—',
+            numero_vale:         row.numero_vale    || '—',
+            numero_factura:      row.numero_factura || '—',
             monto:               esInicio ? '—' : Number(row.monto).toFixed(2),
-            proyecto:            esPrimero ? (row.proyecto || '—') : '—',
+            tipo_ingreso:        formatearTipoIngreso(row.tipo_ingreso),
+            proyecto:            row.proyecto,
             fecha:               row.fecha_formateada || new Date(row.fecha).toLocaleString(),
             dia_semana:          row.dia_semana,
-            destino_1:           esPrimero ? (row.destino_1 || '—') : '—',
-            destino_2:           esPrimero ? (row.destino_2 || '—') : '—',
-            destino_3:           esPrimero ? (row.destino_3 || '—') : '—',
-            destinos_extra:      esPrimero ? destinosExtra46 : '—'
+            destino_1:           row.destino_1 || '—',
+            destino_2:           row.destino_2 || '—',
+            destino_3:           row.destino_3 || '—',
+            destino_4:           row.destino_4 || '—',
+            destino_5:           row.destino_5 || '—',
+            destino_6:           row.destino_6 || '—'
         });
+        if (esUltimo && rendCicloMapExcel.has(row.id) && rendCicloMapExcel.get(row.id) != null) {
+            excelRow.getCell('rendimiento').font = { bold: true, color: { argb: 'FF1B5E20' } };
+            excelRow.getCell('rendimiento').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC8E6C9' } };
+        }
     });
 
-    if (cicloActual) {
-        cicloActual.cerrado = false;
-        ciclosData.push({ ...cicloActual });
-    }
-
-    wsResumen.columns = [
+    resumenSheet.columns = [
         { header: 'Conductor',            key: 'piloto',               width: 24 },
         { header: 'Total Galones',        key: 'total_galones',        width: 15 },
         { header: 'Total Distancia (km)', key: 'total_distancia',      width: 18 },
         { header: 'Total Monto (Q)',      key: 'total_monto',          width: 15 },
-        { header: 'Rend. Promedio',       key: 'promedio_rendimiento', width: 18 },
-        { header: 'Ciclos Completados',   key: 'ciclos',               width: 18 },
-        { header: 'Placas Usadas',        key: 'placas',               width: 30 }
+        { header: 'Promedio Rendimiento', key: 'promedio_rendimiento', width: 18 },
+        { header: 'Cantidad Registros',   key: 'cantidad',             width: 18 }
     ];
-    wsResumen.getRow(1).font = { color: { argb: 'FFFFFFFF' }, bold: true };
-    wsResumen.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1565C0' } };
+    resumenSheet.getRow(1).font = { color: { argb: 'FFFFFFFF' }, bold: true };
+    resumenSheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1565C0' } };
 
-    const totales = {};
+    const totalesPorConductor = {};
     results.forEach(row => {
         if (!row.galones_consumidos || Number(row.galones_consumidos) === 0) return;
-        if (!totales[row.piloto]) totales[row.piloto] = { galones: 0, distancia: 0, monto: 0, rendSum: 0, count: 0, ciclos: 0, placas: new Set() };
-        totales[row.piloto].galones   += Number(row.galones_consumidos);
-        totales[row.piloto].distancia += Number(row.distancia_recorrida);
-        totales[row.piloto].monto     += Number(row.monto);
-        totales[row.piloto].rendSum   += Number(row.rendimiento);
-        totales[row.piloto].count++;
-        totales[row.piloto].placas.add(row.placa);
-        if (row.tipo_ingreso === 'ingreso_adicional') totales[row.piloto].ciclos++;
+        const c = row.piloto || '— Sin Conductor';
+        if (!totalesPorConductor[c]) {
+            totalesPorConductor[c] = { galones: 0, distancia: 0, monto: 0, rendimientoSum: 0, count: 0 };
+        }
+        totalesPorConductor[c].galones        += Number(row.galones_consumidos);
+        totalesPorConductor[c].distancia      += calcDistRow(row);
+        totalesPorConductor[c].monto          += Number(row.monto);
+        totalesPorConductor[c].rendimientoSum += Number(row.rendimiento);
+        totalesPorConductor[c].count++;
     });
-    Object.keys(totales).sort().forEach(p => {
-        const d = totales[p];
-        const promRend = d.galones > 0 ? (d.distancia / d.galones).toFixed(2) : '—';
-        wsResumen.addRow({
-            piloto:               p,
+    Object.keys(totalesPorConductor).sort().forEach(c => {
+        const d = totalesPorConductor[c];
+        resumenSheet.addRow({
+            piloto:               c,
             total_galones:        d.galones.toFixed(2),
             total_distancia:      d.distancia.toLocaleString(),
             total_monto:          d.monto.toFixed(2),
-            promedio_rendimiento: promRend,
-            ciclos:               d.ciclos,
-            placas:               [...d.placas].join(', ')
+            promedio_rendimiento: (d.rendimientoSum / d.count).toFixed(2),
+            cantidad:             d.count
         });
     });
-    const reales = results.filter(r => r.galones_consumidos && Number(r.galones_consumidos) > 0);
-    if (reales.length > 0) {
-        const tG = reales.reduce((s, r) => s + Number(r.galones_consumidos), 0);
-        const tM = reales.reduce((s, r) => s + Number(r.monto), 0);
-        const tD = reales.reduce((s, r) => s + Number(r.distancia_recorrida), 0);
-        const pR = tG > 0 ? (tD / tG).toFixed(2) : '—';
-        wsResumen.addRow({});
-        const tr = wsResumen.addRow({
-            piloto: 'TOTAL GENERAL:', total_galones: tG.toFixed(2),
-            total_distancia: tD.toLocaleString(), total_monto: tM.toFixed(2),
-            promedio_rendimiento: pR, ciclos: reales.filter(r => r.tipo_ingreso === 'ultimo_ingreso').length,
-            placas: ''
+
+    const registrosReales = results.filter(r => r.galones_consumidos && Number(r.galones_consumidos) > 0);
+    if (registrosReales.length > 0) {
+        const tG = registrosReales.reduce((s, r) => s + Number(r.galones_consumidos), 0);
+        const tM = registrosReales.reduce((s, r) => s + Number(r.monto), 0);
+        const tD = registrosReales.reduce((s, r) => s + calcDistRow(r), 0);
+        const pR = (registrosReales.reduce((s, r) => s + Number(r.rendimiento), 0) / registrosReales.length).toFixed(2);
+        resumenSheet.addRow({});
+        const totalRow = resumenSheet.addRow({
+            piloto:               'TOTAL GENERAL:',
+            total_galones:        tG.toFixed(2),
+            total_distancia:      tD.toLocaleString(),
+            total_monto:          tM.toFixed(2),
+            promedio_rendimiento: pR,
+            cantidad:             registrosReales.length
         });
-        tr.font = { bold: true };
-        tr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } };
+        totalRow.font = { bold: true };
+        totalRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } };
     }
-
-    wsCiclos.columns = [
-        { header: 'Conductor',      key: 'piloto',      width: 24 },
-        { header: 'Placa',          key: 'placa',       width: 14 },
-        { header: 'Fecha Inicio',   key: 'fechaInicio', width: 16 },
-        { header: 'Fecha Fin',      key: 'fechaFin',    width: 16 },
-        { header: 'Galones',        key: 'galones',     width: 13 },
-        { header: 'Distancia (km)', key: 'distancia',   width: 16 },
-        { header: 'Monto (Q)',      key: 'monto',       width: 13 },
-        { header: 'Rendimiento',    key: 'rendimiento', width: 16 },
-        { header: 'Estado',         key: 'estado',      width: 14 }
-    ];
-    wsCiclos.getRow(1).font = { color: { argb: 'FFFFFFFF' }, bold: true };
-    wsCiclos.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4a148c' } };
-
-    ciclosData.forEach(c => {
-        const r = wsCiclos.addRow({
-            piloto:      c.piloto,
-            placa:       c.placa,
-            fechaInicio: c.fechaInicio,
-            fechaFin:    c.fechaFin,
-            galones:     c.galones.toFixed(2),
-            distancia:   c.distancia.toLocaleString(),
-            monto:       c.monto.toFixed(2),
-            rendimiento: c.rendimiento || (c.galones > 0 ? (c.distancia / c.galones).toFixed(2) : '—'),
-            estado:      c.cerrado ? 'Cerrado' : 'Abierto'
-        });
-        if (!c.cerrado) {
-            r.getCell('estado').font = { color: { argb: 'FFe65100' } };
-        } else {
-            r.getCell('rendimiento').font = { bold: true };
-        }
-    });
 
     return workbook;
 }
