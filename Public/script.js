@@ -6,6 +6,94 @@ const API_URL = 'http://localhost:3000';
 let editingId = null;
 
 // ===============================
+// TOGGLE KM / MILLAS
+// 1 km = 0.62 millas  →  1 milla = 1 / 0.62 ≈ 1.6129 km
+// ===============================
+const KM_A_MILLAS = 0.621371;   // factor: km → millas
+let _unidadKm = true; // true = km  |  false = millas
+
+/** Convierte un valor en km a la unidad actual para mostrar en el campo */
+function _kmADisplay(km) {
+    if (km == null || km === '' || isNaN(km)) return '';
+    const num = parseFloat(km);
+    return _unidadKm ? Math.round(num) : parseFloat((num * KM_A_MILLAS).toFixed(2));
+}
+
+/** Lee un campo y devuelve el valor SIEMPRE en km (para enviar al servidor) */
+function _getKmEnKm(fieldId) {
+    const el = document.getElementById(fieldId);
+    if (!el || el.value === '') return '';
+    const val = parseFloat(el.value);
+    if (isNaN(val)) return '';
+    // Si estamos en millas, convertir millas → km dividiendo por KM_A_MILLAS
+    return _unidadKm ? val : Math.round(val / KM_A_MILLAS);
+}
+
+/** Asigna un valor km a un campo respetando la unidad activa */
+function _setKmField(fieldId, kmValue) {
+    const el = document.getElementById(fieldId);
+    if (!el) return;
+    if (kmValue == null || kmValue === '') { el.value = ''; return; }
+    el.value = _kmADisplay(kmValue);
+}
+
+/** Actualiza la UI del toggle (colores, badges, placeholders) */
+function _actualizarToggleUI() {
+    const lblKm     = document.getElementById('lbl-km');
+    const lblMillas = document.getElementById('lbl-millas');
+    const badge1    = document.getElementById('kmBadge1');
+    const badge2    = document.getElementById('kmBadge2');
+
+    if (lblKm)     { lblKm.classList.toggle('activo', _unidadKm); }
+    if (lblMillas) { lblMillas.classList.toggle('activo', !_unidadKm); }
+
+    [badge1, badge2].forEach(b => {
+        if (!b) return;
+        b.textContent = _unidadKm ? 'km' : 'mi';
+        b.classList.toggle('millas', !_unidadKm);
+    });
+
+    const kma = document.getElementById('kmActual');
+    if (kma)  kma.placeholder = _unidadKm ? 'Ej. 120450' : 'Ej. 74840';
+    const kmi = document.getElementById('kmInicial');
+    if (kmi)  kmi.placeholder = _unidadKm ? 'Ej. 120000' : 'Ej. 74565';
+}
+
+/**
+ * Función principal del toggle.
+ * isKm: true = modo KM (checkbox checked/derecha),  false = modo Millas (izquierda).
+ */
+function toggleKmUnidad(isKm) {
+    if (_unidadKm === isKm) return; // sin cambio
+    _unidadKm = isKm;
+
+    // Recalcular los valores actuales en los campos
+    ['kmInicial', 'kmActual'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el || el.value === '') return;
+        const val = parseFloat(el.value);
+        if (isNaN(val)) return;
+        if (_unidadKm) {
+            // millas → km: dividir por KM_A_MILLAS
+            el.value = Math.round(val / KM_A_MILLAS);
+        } else {
+            // km → millas: multiplicar por KM_A_MILLAS
+            el.value = parseFloat((val * KM_A_MILLAS).toFixed(2));
+        }
+    });
+
+    _actualizarToggleUI();
+}
+
+/** Resetea el toggle a KM (llamar desde reiniciar/limpiar formulario) */
+function _resetToggleKm() {
+    _unidadKm = true;
+    const chk = document.getElementById('kmToggleCheck');
+    if (chk) chk.checked = true;
+    _actualizarToggleUI();
+}
+
+// ===============================
 // PROTECCIÓN DE SESIÓN
 // ===============================
 (function() {
@@ -578,7 +666,7 @@ function cargarDatosDesdeUltimoRegistro() {
                 if (campoKmActual) {
                     campoKmActual.disabled              = false;
                     campoKmActual.readOnly              = false;
-                    campoKmActual.value                 = ultimoConKm.km_actual;
+                    campoKmActual.value                 = _kmADisplay(ultimoConKm.km_actual);
                     campoKmActual.style.backgroundColor = '';
                     campoKmActual.style.opacity         = '1';
                     campoKmActual.style.cursor          = '';
@@ -1235,7 +1323,7 @@ function cargarDatosVehiculo(placa) {
         .then(data => {
             const kmInicial = document.getElementById("kmInicial");
             if (data.km > 0) {
-                kmInicial.value                 = data.km;
+                kmInicial.value                 = _kmADisplay(data.km);
                 kmInicial.readOnly              = true;
                 kmInicial.style.backgroundColor = '#f0f0f0';
             } else {
@@ -1248,8 +1336,8 @@ function cargarDatosVehiculo(placa) {
             const campoKmActual = document.getElementById("kmActual");
             const tipoActual = getTipoIngreso();
             if (campoKmActual && tipoActual === 'primer_ingreso') {
-                // Mostrar el km como referencia pero bloqueado
-                campoKmActual.value                 = data.km > 0 ? data.km : '';
+                // Mostrar el km como referencia pero bloqueado (respetando unidad activa)
+                campoKmActual.value                 = data.km > 0 ? _kmADisplay(data.km) : '';
                 campoKmActual.readOnly              = true;
                 campoKmActual.disabled              = false;
                 campoKmActual.style.backgroundColor = '#e8f4fd';
@@ -1377,8 +1465,9 @@ function ocultarDestinosExtra() {
 // GUARDAR REGISTRO REGULAR
 // ===============================
 function guardar() {
-    const kmInicial       = document.getElementById("kmInicial").value;
-    const kmActual        = document.getElementById("kmActual").value;
+    // Leer km en su unidad base (km), convirtiendo desde millas si el toggle está en millas
+    const kmInicial       = String(_getKmEnKm("kmInicial"));
+    const kmActual        = String(_getKmEnKm("kmActual"));
     const galones         = document.getElementById("galones").value;
     const tipoCombustible = document.getElementById("tipoCombustible").value;
 
@@ -1468,7 +1557,8 @@ function guardar() {
 // ===============================
 function guardarRegistroInicio() {
     const placa     = document.getElementById("placa").value;
-    const kmInicial = document.getElementById("kmInicial").value;
+    // Convertir a km si el toggle está en millas
+    const kmInicial = String(_getKmEnKm("kmInicial"));
     const tipo_id   = placa ? (window._placaTipoMap?.[placa] || null) : null;
 
     if (!placa)   return alert("❌ Por favor seleccionar un vehículo");
@@ -1759,6 +1849,7 @@ function cargarPilotosSelectFiltro() {
 // LIMPIAR TODOS LOS DATOS
 // ===============================
 function limpiarTodosLosDatos() {
+    _resetToggleKm(); // Resetear toggle a KM al limpiar
     limpiarTipoIngreso();
 
     ['placa','piloto','proyecto','destino2','destino3','destino4','destino5','destino6']
@@ -1805,6 +1896,7 @@ function limpiarTodosLosDatos() {
 // REINICIAR FORMULARIO
 // ===============================
 function reiniciarFormulario() {
+    _resetToggleKm(); // Resetear toggle a KM al reiniciar
     document.getElementById("placa").value = '';
 
     const kmInicial = document.getElementById("kmInicial");
