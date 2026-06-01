@@ -3316,9 +3316,9 @@ function renderPDFSemanal(doc, results, startY) {
     const LINE_HEIGHT     = FONT_SIZE * 1.25;
     const ROW_PAD         = 4;
 
-    // ── Encabezados de columnas ──
+    // ── Encabezados de columnas ───────────────────────────────────────────────
     function dibujarEncabezadosSemanal(yPos) {
-        const HDR_H = 28;
+        const HDR_H = 24;
         doc.rect(margenIzquierdo, yPos, tablaAncho, HDR_H).fill('black');
         doc.font('Helvetica-Bold').fontSize(7).fillColor('white');
         let xh = margenIzquierdo;
@@ -3337,292 +3337,163 @@ function renderPDFSemanal(doc, results, startY) {
         return yPos + HDR_H + ROW_PAD;
     }
 
-    // ── Mapa de rendimiento por ciclo ──
+    // ── Mapa de rendimiento por ciclo ─────────────────────────────────────────
     const rendCicloMap = calcularRendimientosCiclo(results.map(r => ({
         id: r.id, placa: r.placa, tipo_ingreso: r.tipo_ingreso,
         distancia_recorrida: r.distancia_recorrida, galones_consumidos: r.galones_consumidos
     })));
 
-    // ── Agrupación por Placa → Semana ──────────────────────────────────────
-    const placasOrden = [];
-    const placaRows   = {};
+    // ── Agrupar TODOS los registros por semana ────────────────────────────────
+    const semanasOrden = [];
+    const semanaData   = {};
     results.forEach(row => {
-        if (!placaRows[row.placa]) { placasOrden.push(row.placa); placaRows[row.placa] = []; }
-        placaRows[row.placa].push(row);
+        const lunes  = obtenerLunesDeSemana(row.fecha_formateada || row.fecha);
+        const semKey = semKeyLocal(lunes);
+        if (!semanaData[semKey]) {
+            semanasOrden.push(semKey);
+            semanaData[semKey] = { lunes, rows: [] };
+        }
+        semanaData[semKey].rows.push(row);
     });
 
     let y = startY;
-    y = dibujarEncabezadosSemanal(y);
 
-    let grandTotalKm = 0, grandTotalQ = 0, grandTotalCiclos = 0;
-    let grandTotalVales = 0, grandTotalFacturas = 0;
+    // ── Iterar semanas de más reciente a más antigua ──────────────────────────
+    semanasOrden.sort((a, b) => b.localeCompare(a));
+    semanasOrden.forEach(semKey => {
+        const { lunes, rows: rowsSemana } = semanaData[semKey];
+        const domingo = new Date(lunes); domingo.setDate(lunes.getDate() + 6);
+        const semLabel = `SEMANA  Del ${fmtDDMMYYYY(lunes)} al ${fmtDDMMYYYY(domingo)}`;
 
-    placasOrden.forEach(placa => {
-        const rowsPlaca = placaRows[placa];
-
-        // ── Banda de cabecera de placa ──────────────────────────────────────
-        const PLACA_H = 22;
-        if (y + PLACA_H + 50 > doc.page.height - doc.page.margins.bottom - 10) {
-            doc.addPage(); y = dibujarEncabezadosSemanal(50);
-        }
-        doc.rect(margenIzquierdo, y, tablaAncho, PLACA_H).fill('black');
-        doc.save();
-        doc.rect(margenIzquierdo, y, tablaAncho, PLACA_H).clip();
-        doc.font('Helvetica-Bold').fontSize(10).fillColor('white')
-           .text(`PLACA:  ${placa}`, margenIzquierdo + 10, y + 5,
-                 { width: tablaAncho - 20, lineBreak: false });
-        doc.restore();
-        doc.moveTo(margenIzquierdo, y + PLACA_H)
-           .lineTo(margenIzquierdo + tablaAncho, y + PLACA_H)
-           .strokeColor('black').lineWidth(1).stroke();
-        y += PLACA_H;
-
-        // Acumuladores totales para esta placa
-        let placaTotalKm = 0, placaTotalQ = 0, placaTotalGal = 0, placaTotalCiclos = 0;
-        let placaTotalVales = 0, placaTotalFacturas = 0;
-
-        // ── Agrupar registros de esta placa por semana ──────────────────────
-        const semanasOrdenPlaca = [];
-        const semanaDataPlaca   = {};
-        rowsPlaca.forEach(row => {
-            const lunes  = obtenerLunesDeSemana(row.fecha_formateada || row.fecha);
-            const semKey = semKeyLocal(lunes);
-            if (!semanaDataPlaca[semKey]) {
-                semanasOrdenPlaca.push(semKey);
-                semanaDataPlaca[semKey] = { lunes, rows: [] };
-            }
-            semanaDataPlaca[semKey].rows.push(row);
-        });
-
-        // ── Iterar semanas de esta placa ────────────────────────────────────
-        semanasOrdenPlaca.forEach(semKey => {
-            const { lunes, rows: rowsSemana } = semanaDataPlaca[semKey];
-            const domingo  = new Date(lunes); domingo.setDate(lunes.getDate() + 6);
-            const semLabel = `SEMANA  Del ${fmtDDMMYYYY(lunes)} al ${fmtDDMMYYYY(domingo)}`;
-
-            // Banda de semana (gris oscuro, subordinada a la placa)
-            const SEM_H = 16;
-            if (y + SEM_H + 32 > doc.page.height - doc.page.margins.bottom - 10) {
-                doc.addPage(); y = dibujarEncabezadosSemanal(50);
-            }
-            doc.rect(margenIzquierdo, y, tablaAncho, SEM_H).fill('#444444');
-            doc.save();
-            doc.rect(margenIzquierdo, y, tablaAncho, SEM_H).clip();
-            doc.font('Helvetica-Bold').fontSize(7.5).fillColor('white')
-               .text(semLabel, margenIzquierdo + 10, y + 3, { width: tablaAncho - 20, lineBreak: false });
-            doc.restore();
-            doc.moveTo(margenIzquierdo, y + SEM_H)
-               .lineTo(margenIzquierdo + tablaAncho, y + SEM_H)
-               .strokeColor('#222222').lineWidth(0.8).stroke();
-            y += SEM_H;
-
-            // Ciclos de esta placa en esta semana
-            const ciclos = construirCiclosSemanalPorPlaca(rowsSemana);
-            let semTotalKm = 0, semTotalQ = 0, semTotalGal = 0, semCiclos = 0;
-            let semTotalVales = 0, semTotalFacturas = 0;
-
-            ciclos.forEach(cicloRows => {
-                const primerRow   = cicloRows[0];
-                const numIngresos = cicloRows.length;
-
-                const montoTotal = cicloRows.reduce((s, r) => s + (Number(r.monto) || 0), 0);
-                const kmTotal    = cicloRows.reduce((s, r) => s + (calcDistRow(r) || 0), 0);
-                const galTotal   = cicloRows
-                    .filter(r => Number(r.galones_consumidos) > 0)
-                    .reduce((s, r) => s + Number(r.galones_consumidos), 0);
-
-                const costoXKm = kmTotal > 0 ? 'Q' + (montoTotal / kmTotal).toFixed(2) : '—';
-
-                let rendCol = '—';
-                for (let i = cicloRows.length - 1; i >= 0; i--) {
-                    const rc = rendCicloMap.get(cicloRows[i].id);
-                    if (rc != null) { rendCol = rc + ' km/g'; break; }
-                }
-
-                const vales    = [...new Set(cicloRows.map(r => r.numero_vale   ).filter(v => v && v !== '—'))];
-                const facturas = [...new Set(cicloRows.map(r => r.numero_factura).filter(f => f && f !== '—'))];
-
-                semTotalKm  += kmTotal;
-                semTotalQ   += montoTotal;
-                semTotalGal += galTotal;
-                semCiclos++;
-
-                cicloRows.forEach(r => {
-                    const m = Number(r.monto) || 0;
-                    if (r.numero_vale    && r.numero_vale    !== '—') semTotalVales    += m;
-                    if (r.numero_factura && r.numero_factura !== '—') semTotalFacturas += m;
-                });
-
-                const rowData = [
-                    primerRow.fecha_formateada             || '—',
-                    primerRow.placa                        || '—',
-                    primerRow.piloto                       || '—',
-                    montoTotal > 0 ? 'Q' + montoTotal.toFixed(2) : '—',
-                    kmTotal    > 0 ? kmTotal.toLocaleString() + ' km' : '—',
-                    costoXKm,
-                    rendCol,
-                    vales.length    > 0 ? vales.join(', ')    : '—',
-                    facturas.length > 0 ? facturas.join(', ') : '—',
-                    montoTotal > 0 ? 'Q' + montoTotal.toFixed(2) : '—'
-                ];
-
-                let altoFila = LINE_HEIGHT + ROW_PAD * 2;
-                rowData.forEach((cell, i) => {
-                    const chars  = Math.max(1, Math.floor(colWidths[i] / (FONT_SIZE * 0.52)));
-                    const lineas = Math.max(1, Math.ceil(String(cell).length / chars));
-                    const alto   = lineas * LINE_HEIGHT + ROW_PAD * 2;
-                    if (alto > altoFila) altoFila = alto;
-                });
-
-                if (y + altoFila > doc.page.height - doc.page.margins.bottom - 10) {
-                    doc.addPage(); y = dibujarEncabezadosSemanal(50);
-                }
-
-                const bgColor  = numIngresos > 1 ? '#e8e8e8' : '#f7f7f7';
-                const fontName = numIngresos > 1 ? 'Helvetica-Bold' : 'Helvetica';
-                doc.rect(margenIzquierdo, y, tablaAncho, altoFila).fill(bgColor);
-
-                let x = margenIzquierdo;
-                rowData.forEach((cell, i) => {
-                    const texto = String(cell ?? '—');
-                    doc.save();
-                    doc.rect(x, y, colWidths[i], altoFila).clip();
-                    doc.font(fontName).fontSize(FONT_SIZE).fillColor('black')
-                       .text(texto, x + 3, y + ROW_PAD,
-                             { width: colWidths[i] - 6, align: 'center', lineBreak: true, lineGap: 1 });
-                    doc.restore();
-                    doc.moveTo(x + colWidths[i], y).lineTo(x + colWidths[i], y + altoFila)
-                       .strokeColor('#dddddd').lineWidth(0.3).stroke();
-                    x += colWidths[i];
-                });
-                doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo, y + altoFila)
-                   .strokeColor('#dddddd').lineWidth(0.3).stroke();
-                y += altoFila;
-                doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
-                   .strokeColor('#aaaaaa').lineWidth(0.4).stroke();
-            }); // fin ciclos
-
-            // Acumular a totales de placa
-            placaTotalKm     += semTotalKm;
-            placaTotalQ      += semTotalQ;
-            placaTotalGal    += semTotalGal;
-            placaTotalCiclos += semCiclos;
-            placaTotalVales  += semTotalVales;
-            placaTotalFacturas += semTotalFacturas;
-
-            // Resumen operativo de semana
-            const rendPromSem = semTotalGal > 0 ? (semTotalKm / semTotalGal).toFixed(2) : '—';
-            const costoXKmSem = semTotalKm  > 0 ? 'Q' + (semTotalQ / semTotalKm).toFixed(2) : '—';
-            const RSUM_H = 16;
-            if (y + RSUM_H + 18 > doc.page.height - doc.page.margins.bottom - 10) {
-                doc.addPage(); y = 50;
-            }
-            doc.rect(margenIzquierdo, y, tablaAncho, RSUM_H).fill('#e0e0e0');
-            doc.save();
-            doc.rect(margenIzquierdo, y, tablaAncho, RSUM_H).clip();
-            doc.font('Helvetica-Bold').fontSize(6.5).fillColor('black')
-               .text(
-                   `Recorridos: ${semCiclos}  |  KM: ${semTotalKm.toLocaleString()} km  |  Costo: Q${semTotalQ.toFixed(2)}  |  Costo/KM: ${costoXKmSem}  |  Rend: ${rendPromSem} km/gal`,
-                   margenIzquierdo + 8, y + 3,
-                   { width: tablaAncho - 16, align: 'center', lineBreak: false }
-               );
-            doc.restore();
-            doc.moveTo(margenIzquierdo, y + RSUM_H).lineTo(margenIzquierdo + tablaAncho, y + RSUM_H)
-               .strokeColor('black').lineWidth(0.6).stroke();
-            y += RSUM_H;
-
-            // Resumen financiero de semana
-            const semTotalGeneral = semTotalVales + semTotalFacturas;
-            const FIN_H = 16;
-            if (y + FIN_H > doc.page.height - doc.page.margins.bottom - 10) {
-                doc.addPage(); y = 50;
-            }
-            doc.rect(margenIzquierdo, y, tablaAncho, FIN_H).fill('#f0f0f0');
-            doc.rect(margenIzquierdo, y, 5, FIN_H).fill('#444444');
-            doc.save();
-            doc.rect(margenIzquierdo, y, tablaAncho, FIN_H).clip();
-            doc.font('Helvetica-Bold').fontSize(6.5).fillColor('black')
-               .text('RESUMEN  ', margenIzquierdo + 14, y + 3,
-                     { continued: true, lineBreak: false });
-            doc.font('Helvetica').fillColor('#333333')
-               .text(
-                   `Total Vales: Q${semTotalVales.toFixed(2)}   |   Total Facturas: Q${semTotalFacturas.toFixed(2)}   |   Total General: Q${semTotalGeneral.toFixed(2)}`,
-                   { lineBreak: false }
-               );
-            doc.restore();
-            doc.moveTo(margenIzquierdo, y + FIN_H).lineTo(margenIzquierdo + tablaAncho, y + FIN_H)
-               .strokeColor('#888888').lineWidth(0.8).stroke();
-            y += FIN_H + 4;
-        }); // fin semanas de placa
-
-        // ── Total de placa ──────────────────────────────────────────────────
-        grandTotalKm       += placaTotalKm;
-        grandTotalQ        += placaTotalQ;
-        grandTotalCiclos   += placaTotalCiclos;
-        grandTotalVales    += placaTotalVales;
-        grandTotalFacturas += placaTotalFacturas;
-
-        const rendPromPlaca  = placaTotalGal  > 0 ? (placaTotalKm  / placaTotalGal ).toFixed(2) : '—';
-        const costoXKmPlaca  = placaTotalKm   > 0 ? 'Q' + (placaTotalQ  / placaTotalKm ).toFixed(2) : '—';
-        const placaGeneral   = placaTotalVales + placaTotalFacturas;
-
-        const TOT_PLACA_H = 20;
-        if (y + TOT_PLACA_H > doc.page.height - doc.page.margins.bottom - 10) {
+        // ── Título de semana (sin fondo, negrita, borde negro) ───────────────
+        const TITLE_H = 26;
+        if (y + TITLE_H + 60 > doc.page.height - doc.page.margins.bottom - 10) {
             doc.addPage(); y = 50;
         }
-        doc.rect(margenIzquierdo, y, tablaAncho, TOT_PLACA_H).fill('#222222');
-        doc.rect(margenIzquierdo, y, 6, TOT_PLACA_H).fill('black');
+        doc.rect(margenIzquierdo, y, tablaAncho, TITLE_H).fill('white');
+        doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
+           .strokeColor('black').lineWidth(1).stroke();
+        doc.moveTo(margenIzquierdo, y + TITLE_H).lineTo(margenIzquierdo + tablaAncho, y + TITLE_H)
+           .strokeColor('black').lineWidth(1).stroke();
+        doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo, y + TITLE_H)
+           .strokeColor('black').lineWidth(1).stroke();
+        doc.moveTo(margenIzquierdo + tablaAncho, y).lineTo(margenIzquierdo + tablaAncho, y + TITLE_H)
+           .strokeColor('black').lineWidth(1).stroke();
         doc.save();
-        doc.rect(margenIzquierdo, y, tablaAncho, TOT_PLACA_H).clip();
-        doc.font('Helvetica-Bold').fontSize(7.5).fillColor('white')
+        doc.rect(margenIzquierdo, y, tablaAncho, TITLE_H).clip();
+        doc.font('Helvetica-Bold').fontSize(12).fillColor('black')
+           .text(semLabel, margenIzquierdo, y + 6,
+                 { width: tablaAncho, align: 'center', lineBreak: false });
+        doc.restore();
+        y += TITLE_H;
+
+        // ── Encabezados de columna justo debajo del título ───────────────────
+        y = dibujarEncabezadosSemanal(y);
+
+        // construirCiclosSemanalPorPlaca detecta límites de ciclo por placa
+        // y devuelve lista plana ordenada por fecha
+        const ciclos = construirCiclosSemanalPorPlaca(rowsSemana);
+        let semTotalVales = 0, semTotalFacturas = 0;
+
+        ciclos.forEach(cicloRows => {
+            const primerRow   = cicloRows[0];
+            const numIngresos = cicloRows.length;
+
+            const montoTotal = cicloRows.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+            const kmTotal    = cicloRows.reduce((s, r) => s + (calcDistRow(r) || 0), 0);
+
+            const costoXKm = kmTotal > 0 ? 'Q' + (montoTotal / kmTotal).toFixed(2) : '—';
+
+            let rendCol = '—';
+            for (let i = cicloRows.length - 1; i >= 0; i--) {
+                const rc = rendCicloMap.get(cicloRows[i].id);
+                if (rc != null) { rendCol = rc + ' km/g'; break; }
+            }
+
+            const vales    = [...new Set(cicloRows.map(r => r.numero_vale   ).filter(v => v && v !== '—'))];
+            const facturas = [...new Set(cicloRows.map(r => r.numero_factura).filter(f => f && f !== '—'))];
+
+            // Acumular totales financieros de la semana
+            cicloRows.forEach(r => {
+                const m = Number(r.monto) || 0;
+                if (r.numero_vale    && r.numero_vale    !== '—') semTotalVales    += m;
+                if (r.numero_factura && r.numero_factura !== '—') semTotalFacturas += m;
+            });
+
+            const rowData = [
+                primerRow.fecha_formateada             || '—',
+                primerRow.placa                        || '—',
+                primerRow.piloto                       || '—',
+                montoTotal > 0 ? 'Q' + montoTotal.toFixed(2) : '—',
+                kmTotal    > 0 ? kmTotal.toLocaleString() + ' km' : '—',
+                costoXKm,
+                rendCol,
+                vales.length    > 0 ? vales.join(', ')    : '—',
+                facturas.length > 0 ? facturas.join(', ') : '—',
+                montoTotal > 0 ? 'Q' + montoTotal.toFixed(2) : '—'
+            ];
+
+            let altoFila = LINE_HEIGHT + ROW_PAD * 2;
+            rowData.forEach((cell, i) => {
+                const chars  = Math.max(1, Math.floor(colWidths[i] / (FONT_SIZE * 0.52)));
+                const lineas = Math.max(1, Math.ceil(String(cell).length / chars));
+                const alto   = lineas * LINE_HEIGHT + ROW_PAD * 2;
+                if (alto > altoFila) altoFila = alto;
+            });
+
+            if (y + altoFila > doc.page.height - doc.page.margins.bottom - 10) {
+                doc.addPage(); y = dibujarEncabezadosSemanal(50);
+            }
+
+            const bgColor  = numIngresos > 1 ? '#e8e8e8' : '#f7f7f7';
+            const fontName = numIngresos > 1 ? 'Helvetica-Bold' : 'Helvetica';
+            doc.rect(margenIzquierdo, y, tablaAncho, altoFila).fill(bgColor);
+
+            let x = margenIzquierdo;
+            rowData.forEach((cell, i) => {
+                const texto = String(cell ?? '—');
+                doc.save();
+                doc.rect(x, y, colWidths[i], altoFila).clip();
+                doc.font(fontName).fontSize(FONT_SIZE).fillColor('black')
+                   .text(texto, x + 3, y + ROW_PAD,
+                         { width: colWidths[i] - 6, align: 'center', lineBreak: true, lineGap: 1 });
+                doc.restore();
+                doc.moveTo(x + colWidths[i], y).lineTo(x + colWidths[i], y + altoFila)
+                   .strokeColor('#dddddd').lineWidth(0.3).stroke();
+                x += colWidths[i];
+            });
+            doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo, y + altoFila)
+               .strokeColor('#dddddd').lineWidth(0.3).stroke();
+            y += altoFila;
+            doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
+               .strokeColor('#aaaaaa').lineWidth(0.4).stroke();
+        }); // fin ciclos
+
+        // ── Resumen financiero de la semana ───────────────────────────────────
+        const semTotalGeneral = semTotalVales + semTotalFacturas;
+        const RES_H = 18;
+        if (y + RES_H + 12 > doc.page.height - doc.page.margins.bottom - 10) {
+            doc.addPage(); y = 50;
+        }
+        doc.rect(margenIzquierdo, y, tablaAncho, RES_H).fill('#e0e0e0');
+        doc.rect(margenIzquierdo, y, 5, RES_H).fill('#333333');
+        doc.save();
+        doc.rect(margenIzquierdo, y, tablaAncho, RES_H).clip();
+        doc.font('Helvetica-Bold').fontSize(7.5).fillColor('black')
            .text(
-               `TOTAL ${placa}  |  Recorridos: ${placaTotalCiclos}  |  KM: ${placaTotalKm.toLocaleString()} km  |  Costo: Q${placaTotalQ.toFixed(2)}  |  Costo/KM: ${costoXKmPlaca}  |  Rend: ${rendPromPlaca} km/gal  |  Vales: Q${placaTotalVales.toFixed(2)}  |  Facturas: Q${placaTotalFacturas.toFixed(2)}  |  Total: Q${placaGeneral.toFixed(2)}`,
-               margenIzquierdo + 10, y + 5,
-               { width: tablaAncho - 16, align: 'center', lineBreak: false }
+               `RESUMEN SEMANA   Total Vales: Q${semTotalVales.toFixed(2)}   |   Total Facturas: Q${semTotalFacturas.toFixed(2)}   |   Total General: Q${semTotalGeneral.toFixed(2)}`,
+               margenIzquierdo + 12, y + 4,
+               { width: tablaAncho - 20, align: 'center', lineBreak: false }
            );
         doc.restore();
-        doc.moveTo(margenIzquierdo, y + TOT_PLACA_H)
-           .lineTo(margenIzquierdo + tablaAncho, y + TOT_PLACA_H)
-           .strokeColor('black').lineWidth(1.2).stroke();
-        y += TOT_PLACA_H + 10;
-    }); // fin placas
+        doc.moveTo(margenIzquierdo, y + RES_H)
+           .lineTo(margenIzquierdo + tablaAncho, y + RES_H)
+           .strokeColor('#999999').lineWidth(0.8).stroke();
+        y += RES_H;
 
-    // ── Gran total operativo ──
-    const GRAND_H = 22;
-    if (y + GRAND_H + 18 > doc.page.height - doc.page.margins.bottom - 10) {
-        doc.addPage(); y = 50;
-    }
-    doc.rect(margenIzquierdo, y, tablaAncho, GRAND_H).fill('black');
-    doc.save();
-    doc.rect(margenIzquierdo, y, tablaAncho, GRAND_H).clip();
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('white')
-       .text(
-           `TOTAL GENERAL  |  Recorridos: ${grandTotalCiclos}  |  KM Total: ${grandTotalKm.toLocaleString()} km  |  Costo Total: Q${grandTotalQ.toFixed(2)}`,
-           margenIzquierdo + 8, y + 6,
-           { width: tablaAncho - 16, align: 'center', lineBreak: false }
-       );
-    doc.restore();
-    y += GRAND_H;
-
-    // ── Gran total financiero ──
-    const grandTotalGeneral = grandTotalVales + grandTotalFacturas;
-    const GRAND_FIN_H = 20;
-    if (y + GRAND_FIN_H > doc.page.height - doc.page.margins.bottom - 10) {
-        doc.addPage(); y = 50;
-    }
-    doc.rect(margenIzquierdo, y, tablaAncho, GRAND_FIN_H).fill('#333333');
-    doc.save();
-    doc.rect(margenIzquierdo, y, tablaAncho, GRAND_FIN_H).clip();
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('white')
-       .text(
-           `RESUMEN FINANCIERO TOTAL  |  Total Vales: Q${grandTotalVales.toFixed(2)}  |  Total Facturas: Q${grandTotalFacturas.toFixed(2)}  |  Total General: Q${grandTotalGeneral.toFixed(2)}`,
-           margenIzquierdo + 8, y + 5,
-           { width: tablaAncho - 16, align: 'center', lineBreak: false }
-       );
-    doc.restore();
-    y += GRAND_FIN_H;
-    doc.moveTo(margenIzquierdo, y).lineTo(margenIzquierdo + tablaAncho, y)
-       .strokeColor('black').lineWidth(1.2).stroke();
+        // ── Espacio pequeño entre semanas ─────────────────────────────────────
+        y += 14;
+    }); // fin semanas
 
     return y;
 }
@@ -3635,28 +3506,37 @@ async function buildExcelSemanal(results) {
     const NCOLS    = 11;   // Fecha | Placa | Piloto | Costo | KM | Costo/KM | KM/Gal | Vale | Factura | Total | Ingresos
 
     workbook.creator = 'Sistema Control Combustible';
+
+    // Solo anchos — los headers se escriben manualmente por sección
     sheet.columns = [
-        { header: 'Fecha',              key: 'fecha',        width: 14 },
-        { header: 'Placa',              key: 'placa',        width: 14 },
-        { header: 'Piloto',             key: 'piloto',       width: 25 },
-        { header: 'Costo Recorrido (Q)',key: 'costo',        width: 20 },
-        { header: 'KM Recorridos',      key: 'km',           width: 16 },
-        { header: 'Costo / KM (Q)',     key: 'costoXKm',     width: 16 },
-        { header: 'KM / Galón',         key: 'kmGal',        width: 14 },
-        { header: 'N° Vale',            key: 'vale',         width: 18 },
-        { header: 'N° Factura',         key: 'factura',      width: 18 },
-        { header: 'Total (Q)',          key: 'total',        width: 14 },
-        { header: 'Ingresos',           key: 'ingresos',     width: 10 },
+        { key: 'fecha',    width: 14 },
+        { key: 'placa',    width: 14 },
+        { key: 'piloto',   width: 25 },
+        { key: 'costo',    width: 20 },
+        { key: 'km',       width: 16 },
+        { key: 'costoXKm', width: 16 },
+        { key: 'kmGal',    width: 14 },
+        { key: 'vale',     width: 18 },
+        { key: 'factura',  width: 18 },
+        { key: 'total',    width: 14 },
+        { key: 'ingresos', width: 10 },
     ];
 
-    // ── Estilo de cabecera de columnas (fila 1, negro/blanco) ────────────────
-    const headerRow = sheet.getRow(1);
-    headerRow.eachCell(cell => {
-        cell.fill      = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF000000' } };
-        cell.font      = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    });
-    headerRow.height = 24;
+    const COL_NAMES = ['Fecha', 'Placa', 'Piloto', 'Costo Recorrido (Q)',
+                       'KM Recorridos', 'Costo / KM (Q)', 'KM / Galón',
+                       'N° Vale', 'N° Factura', 'Total (Q)', 'Ingresos'];
+
+    // Helper: agrega fila de encabezados de columna
+    function addColHeaders() {
+        const r = sheet.addRow(COL_NAMES);
+        r.eachCell(cell => {
+            cell.fill      = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF000000' } };
+            cell.font      = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+            cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        });
+        r.height = 22;
+        return r;
+    }
 
     // ── Mapa de rendimiento por ciclo ─────────────────────────────────────────
     const rendCicloMapXls = calcularRendimientosCiclo(results.map(r => ({
@@ -3677,24 +3557,29 @@ async function buildExcelSemanal(results) {
         semanaData[semKey].rows.push(row);
     });
 
-    // ── Iterar semanas ────────────────────────────────────────────────────────
+    // ── Iterar semanas de más reciente a más antigua ──────────────────────────
+    semanasOrden.sort((a, b) => b.localeCompare(a));
     semanasOrden.forEach(semKey => {
         const { lunes, rows: rowsSemana } = semanaData[semKey];
-        const domingo  = new Date(lunes); domingo.setDate(lunes.getDate() + 6);
+        const domingo = new Date(lunes); domingo.setDate(lunes.getDate() + 6);
 
-        // ── Título de semana: fila combinada completa (gris oscuro) ──────────
+        // ── Título de semana (fila combinada, negro, letras grandes) ─────────
         const semLabel = `SEMANA  Del ${fmtDDMMYYYY(lunes)} al ${fmtDDMMYYYY(domingo)}`;
         const semTitleRow = sheet.addRow([semLabel]);
         sheet.mergeCells(semTitleRow.number, 1, semTitleRow.number, NCOLS);
-        const semTitleCell = semTitleRow.getCell(1);
-        semTitleCell.fill      = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF333333' } };
-        semTitleCell.font      = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-        semTitleCell.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
-        semTitleRow.height = 20;
+        const stc = semTitleRow.getCell(1);
+        stc.fill      = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF000000' } };
+        stc.font      = { bold: true, color: { argb: 'FFFFFFFF' }, size: 13 };
+        stc.alignment = { horizontal: 'center', vertical: 'middle' };
+        semTitleRow.height = 28;
+
+        // ── Encabezados de columna justo debajo del título ───────────────────
+        addColHeaders();
 
         // construirCiclosSemanalPorPlaca detecta límites de ciclo por placa
-        // y devuelve una lista plana de ciclos ordenados por fecha
+        // y devuelve lista plana ordenada por fecha
         const ciclos = construirCiclosSemanalPorPlaca(rowsSemana);
+        let semTotalValesXls = 0, semTotalFacturasXls = 0;
 
         ciclos.forEach(cicloRows => {
             const primerRow   = cicloRows[0];
@@ -3702,9 +3587,6 @@ async function buildExcelSemanal(results) {
 
             const montoTotal = cicloRows.reduce((s, r) => s + (Number(r.monto) || 0), 0);
             const kmTotal    = cicloRows.reduce((s, r) => s + (calcDistRow(r) || 0), 0);
-            const galTotal   = cicloRows
-                .filter(r => Number(r.galones_consumidos) > 0)
-                .reduce((s, r) => s + Number(r.galones_consumidos), 0);
 
             const costoXKm = kmTotal > 0 ? parseFloat((montoTotal / kmTotal).toFixed(2)) : null;
 
@@ -3716,6 +3598,13 @@ async function buildExcelSemanal(results) {
 
             const vales    = [...new Set(cicloRows.map(r => r.numero_vale   ).filter(v => v && v !== '—'))];
             const facturas = [...new Set(cicloRows.map(r => r.numero_factura).filter(f => f && f !== '—'))];
+
+            // Acumular totales financieros de la semana
+            cicloRows.forEach(r => {
+                const m = Number(r.monto) || 0;
+                if (r.numero_vale    && r.numero_vale    !== '—') semTotalValesXls    += m;
+                if (r.numero_factura && r.numero_factura !== '—') semTotalFacturasXls += m;
+            });
 
             // ── Fila de datos ─────────────────────────────────────────────────
             const dataRow = sheet.addRow({
@@ -3741,13 +3630,32 @@ async function buildExcelSemanal(results) {
             dataRow.height = 16;
         }); // fin ciclos
 
+        // ── Resumen financiero de la semana ───────────────────────────────────
+        const semTotalGeneralXls = semTotalValesXls + semTotalFacturasXls;
+        const resRow = sheet.addRow({
+            fecha:    'RESUMEN SEMANA',
+            placa:    '',
+            piloto:   '',
+            costo:    null,
+            km:       null,
+            costoXKm: null,
+            kmGal:    null,
+            vale:     `Total Vales: Q${semTotalValesXls.toFixed(2)}`,
+            factura:  `Total Facturas: Q${semTotalFacturasXls.toFixed(2)}`,
+            total:    semTotalGeneralXls,
+            ingresos: '',
+        });
+        resRow.eachCell(cell => {
+            cell.fill      = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0E0E0' } };
+            cell.font      = { bold: true, color: { argb: 'FF000000' }, size: 10 };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        });
+        resRow.height = 20;
+
         // ── Fila vacía de separación entre semanas ────────────────────────────
         const blankRow = sheet.addRow([]);
-        blankRow.height = 8;
+        blankRow.height = 10;
     }); // fin semanas
-
-    // Auto-filtro en fila 1
-    sheet.autoFilter = { from: 'A1', to: 'K1' };
 
     return workbook;
 }
