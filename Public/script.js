@@ -1733,14 +1733,30 @@ function renderTablaRegistros(data) {
             if (contador) contador.textContent = `${data.length} registro${data.length !== 1 ? 's' : ''}`;
 
             data.forEach(registro => {
-                const fila     = document.createElement('tr');
-                const esInicio = !registro.galones || Number(registro.galones) === 0;
-                const estilo = esInicio ? 'style="background-color:#1d4ed8;color:#fff;font-style:italic;"' : 'style="background-color:#2563eb;color:#fff;"';
-                const tipoLabel = registro.tipo_ingreso ? formatearTipoIngreso(registro.tipo_ingreso) : '—';
+                const fila       = document.createElement('tr');
+                const esInicio   = !registro.galones || Number(registro.galones) === 0;
+                const habilitado = registro.habilitado !== 0; // 1 o undefined → activo
+
+                // Estilo según habilitado/deshabilitado
+                let estilo;
+                if (!habilitado) {
+                    estilo = 'style="background-color:#9ca3af;color:#374151;text-decoration:line-through;opacity:0.7;"';
+                } else {
+                    estilo = esInicio
+                        ? 'style="background-color:#1d4ed8;color:#fff;font-style:italic;"'
+                        : 'style="background-color:#2563eb;color:#fff;"';
+                }
+
+                const tipoLabel      = registro.tipo_ingreso ? formatearTipoIngreso(registro.tipo_ingreso) : '—';
                 const destinosConcat = [
                     registro.destino_1, registro.destino_2, registro.destino_3,
                     registro.destino_4, registro.destino_5, registro.destino_6
                 ].filter(d => d && d !== '—').join(' / ') || '—';
+
+                const btnToggleLabel = habilitado ? '🔴 Borrar' : '🟢 Habilitar';
+                const btnToggleStyle = habilitado
+                    ? 'background:#dc2626;color:#fff;border:none;padding:3px 7px;border-radius:4px;cursor:pointer;font-size:11px;'
+                    : 'background:#16a34a;color:#fff;border:none;padding:3px 7px;border-radius:4px;cursor:pointer;font-size:11px;';
 
                 fila.innerHTML = `
                     <td ${estilo}>${registro.placa            || 'N/A'}</td>
@@ -1756,15 +1772,38 @@ function renderTablaRegistros(data) {
                     <td ${estilo}>${registro.usuario_nombre   || '—'}</td>
                     <td ${estilo}>${registro.proyecto         || '—'}</td>
                     <td ${estilo}>${destinosConcat}</td>
-                    <td style="text-align:center;white-space:nowrap;">
+                    <td style="text-align:center;white-space:nowrap;vertical-align:middle;">
                         <button class="btn-edit-registro"
-                            onclick='abrirModalEditar(${JSON.stringify(registro).replace(/'/g, "&#39;")})'>
+                            onclick='abrirModalEditar(${JSON.stringify(registro).replace(/'/g, "&#39;")})'
+                            ${!habilitado ? 'disabled title="Habilita el registro para editarlo"' : ''}>
                             ✏️ Editar
+                        </button>
+                        <button style="${btnToggleStyle}margin-left:4px;"
+                            onclick="toggleHabilitadoRegistro(${registro.id}, ${habilitado ? 1 : 0})">
+                            ${btnToggleLabel}
                         </button>
                     </td>
                 `;
                 tabla.appendChild(fila);
             });
+}
+
+// ===============================
+// HABILITAR / DESHABILITAR REGISTRO
+// ===============================
+function toggleHabilitadoRegistro(id, estadoActual) {
+    const accion = estadoActual === 1 ? 'borrar' : 'habilitar';
+    if (!confirm(`¿Desea ${accion} este registro?\n\nLos registros deshabilitados no aparecen en reportes ni cálculos.`)) return;
+
+    fetch(`${API_URL}/registros/${id}/habilitado`, { method: 'PATCH' })
+        .then(res => res.json())
+        .then(data => {
+            cargarRegistros(); // refresca la tabla
+        })
+        .catch(err => {
+            alert('❌ Error al cambiar el estado del registro');
+            console.error(err);
+        });
 }
 
 // ===============================

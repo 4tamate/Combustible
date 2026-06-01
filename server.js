@@ -205,7 +205,7 @@ function buildInformeQuery(filtros, tieneColumnas, tieneFactura) {
         LEFT JOIN pilotos pi           ON r.piloto_id           = pi.id
         LEFT JOIN tipos_combustible tc ON r.tipo_combustible_id = tc.id
         LEFT JOIN usuarios u           ON r.usuario_id          = u.id
-        WHERE 1=1
+        WHERE r.habilitado = 1
     `;
     const params = [];
     if (placa)       { query += ` AND p.numero = ?`;           params.push(placa); }
@@ -1969,7 +1969,7 @@ app.get('/ultimo-km/:placa', (req, res) => {
     db.query(
         `SELECT r.km_actual FROM registros r
          JOIN placas p ON r.placa_id = p.id
-         WHERE p.numero = ? AND r.km_actual IS NOT NULL
+         WHERE p.numero = ? AND r.km_actual IS NOT NULL AND r.habilitado = 1
          ORDER BY r.id DESC LIMIT 1`,
         [req.params.placa],
         (err, result) => {
@@ -1994,7 +1994,7 @@ app.post('/terminar-recorrido', (req, res) => {
         `SELECT p.id AS placa_id, r.km_actual, r.piloto_id, r.tipo_combustible_id, r.proyecto_id
          FROM registros r
          JOIN placas p ON r.placa_id = p.id
-         WHERE p.numero = ? AND r.km_actual IS NOT NULL
+         WHERE p.numero = ? AND r.km_actual IS NOT NULL AND r.habilitado = 1
          ORDER BY r.id DESC LIMIT 1`,
         [placa],
         (err, rows) => {
@@ -2006,7 +2006,7 @@ app.post('/terminar-recorrido', (req, res) => {
             // 2. Verificar que hay ciclo abierto — buscar en TODOS los registros de la placa
             db.query(
                 `SELECT tipo_ingreso FROM registros
-                 WHERE placa_id = ? AND tipo_ingreso IS NOT NULL
+                 WHERE placa_id = ? AND tipo_ingreso IS NOT NULL AND habilitado = 1
                  ORDER BY id DESC LIMIT 50`,
                 [placa_id],
                 (err2, recientes) => {
@@ -2118,7 +2118,8 @@ app.get('/registros', (req, res) => {
                 d4.nombre                AS destino_4,
                 d5.nombre                AS destino_5,
                 d6.nombre                AS destino_6,
-                r.fecha
+                r.fecha,
+                r.habilitado
             FROM registros r
             JOIN  placas p                 ON r.placa_id           = p.id
             LEFT JOIN proyectos pr         ON r.proyecto_id         = pr.id
@@ -2141,6 +2142,26 @@ app.get('/registros', (req, res) => {
             }
             console.log(`✅ ${results.length} registros obtenidos`);
             res.json(results);
+        });
+    });
+});
+
+/* =========================================
+   HABILITAR / DESHABILITAR REGISTRO
+========================================= */
+app.patch('/registros/:id/habilitado', (req, res) => {
+    const id = parseInt(req.params.id);
+    if (!id) return res.status(400).json({ mensaje: 'ID inválido' });
+
+    // Primero lee el estado actual, luego lo invierte
+    db.query('SELECT habilitado FROM registros WHERE id = ?', [id], (err, rows) => {
+        if (err)              return res.status(500).json({ mensaje: 'Error de BD', error: err.message });
+        if (!rows.length)     return res.status(404).json({ mensaje: 'Registro no encontrado' });
+
+        const nuevoEstado = rows[0].habilitado ? 0 : 1;
+        db.query('UPDATE registros SET habilitado = ? WHERE id = ?', [nuevoEstado, id], (err2) => {
+            if (err2) return res.status(500).json({ mensaje: 'Error al actualizar', error: err2.message });
+            res.json({ mensaje: nuevoEstado ? 'Registro habilitado' : 'Registro deshabilitado', habilitado: nuevoEstado });
         });
     });
 });
@@ -2572,7 +2593,7 @@ app.get('/primer-ingreso/:placa', (req, res) => {
         JOIN  placas p                 ON r.placa_id            = p.id
         LEFT JOIN pilotos pi           ON r.piloto_id           = pi.id
         LEFT JOIN tipos_combustible tc ON r.tipo_combustible_id = tc.id
-        WHERE p.numero = ? AND r.tipo_ingreso = 'primer_ingreso'
+        WHERE p.numero = ? AND r.tipo_ingreso = 'primer_ingreso' AND r.habilitado = 1
         ORDER BY r.id DESC
         LIMIT 1
     `;
@@ -2608,7 +2629,7 @@ app.get('/debug-registros', (req, res) => {
 
 app.get('/verificar-registros-filtros', (req, res) => {
     const { placa, fechaInicio, fechaFin, diaSemana } = req.query;
-    let query = `SELECT COUNT(*) as total FROM registros r JOIN placas p ON r.placa_id = p.id WHERE 1=1`;
+    let query = `SELECT COUNT(*) as total FROM registros r JOIN placas p ON r.placa_id = p.id WHERE r.habilitado = 1`;
     const params = [];
     if (placa)       { query += ` AND p.numero = ?`;           params.push(placa); }
     if (fechaInicio) { query += ` AND DATE(r.fecha) >= ?`;     params.push(fechaInicio); }
@@ -4143,7 +4164,7 @@ function buildInformeConductorQuery(filtros, tieneColumnas, tieneFactura) {
         LEFT JOIN proyectos d6         ON r.destino_6_id       = d6.id
         LEFT JOIN tipos_combustible tc ON r.tipo_combustible_id = tc.id
         LEFT JOIN usuarios u           ON r.usuario_id         = u.id
-        WHERE 1=1
+        WHERE r.habilitado = 1
     `;
     const params = [];
     if (fechaInicio) { query += ' AND DATE(r.fecha) >= ?';     params.push(fechaInicio); }
@@ -4922,7 +4943,7 @@ app.get('/reporte-conductor-excel', async (req, res) => {
 ========================================= */
 app.get('/verificar-registros-conductor', (req, res) => {
     const { piloto, fechaInicio, fechaFin, diaSemana } = req.query;
-    let query = 'SELECT COUNT(*) as total FROM registros r LEFT JOIN pilotos pi ON r.piloto_id = pi.id WHERE 1=1';
+    let query = 'SELECT COUNT(*) as total FROM registros r LEFT JOIN pilotos pi ON r.piloto_id = pi.id WHERE r.habilitado = 1';
     const params = [];
     if (piloto)      { query += ' AND pi.id = ?';              params.push(parseInt(piloto)); }
     if (fechaInicio) { query += ' AND DATE(r.fecha) >= ?';     params.push(fechaInicio); }
@@ -5538,7 +5559,7 @@ app.get('/reporte-gerencia-excel', async (req, res) => {
 ========================================= */
 app.get('/verificar-registros-gerencia', (req, res) => {
     const { placa, fechaInicio, fechaFin } = req.query;
-    let query  = `SELECT COUNT(*) AS total FROM registros r JOIN placas p ON r.placa_id = p.id WHERE 1=1`;
+    let query  = `SELECT COUNT(*) AS total FROM registros r JOIN placas p ON r.placa_id = p.id WHERE r.habilitado = 1`;
     const params = [];
     if (placa)       { query += ' AND p.numero = ?';        params.push(placa); }
     if (fechaInicio) { query += ' AND DATE(r.fecha) >= ?';  params.push(fechaInicio); }
