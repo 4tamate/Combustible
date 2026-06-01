@@ -2045,7 +2045,7 @@ app.post('/terminar-recorrido', (req, res) => {
 ========================================= */
 app.get('/verificar-vale/:numeroVale', (req, res) => {
     db.query(
-        "SELECT id FROM registros WHERE numero_vale = ?",
+        "SELECT id FROM registros WHERE numero_vale = ? AND habilitado = 1",
         [req.params.numeroVale],
         (err, result) => {
             if (err) return res.status(500).json(err);
@@ -2204,7 +2204,7 @@ app.post('/registro', (req, res) => {
 
     const verificarVale = (cb) => {
         if (!numeroVale) return cb();
-        db.query('SELECT id FROM registros WHERE numero_vale = ?', [numeroVale], (err, valeResult) => {
+        db.query('SELECT id FROM registros WHERE numero_vale = ? AND habilitado = 1', [numeroVale], (err, valeResult) => {
             if (err) return res.status(500).json(err);
             if (valeResult.length > 0)
                 return res.status(400).json({ mensaje: 'El numero de vale ya ha sido registrado.' });
