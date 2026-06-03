@@ -1078,28 +1078,43 @@ function cargarProyectos() {
     fetch(`${API_URL}/proyectos-gestion`)
         .then(res => res.json())
         .then(data => {
-            const tbody = document.getElementById('tablaProyectos');
-            if (!tbody) return;
-            tbody.innerHTML = '';
-            const contador = document.getElementById('totalProyectos');
-            if (contador) contador.textContent = data.length;
-            if (data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">No hay proyectos registrados</td></tr>';
-                return;
-            }
-            data.forEach(proyecto => {
-                const fila = document.createElement('tr');
-                fila.innerHTML = `
-                    <td>${proyecto.id}</td>
-                    <td>${proyecto.codigo_proyecto || '—'}</td>
-                    <td>${proyecto.nombre}</td>
-                    <td class="acciones-cell">
-                        <button onclick="editarProyecto(${proyecto.id})" class="btn-edit">✏️ Editar</button>
-                        <button onclick="eliminarProyecto(${proyecto.id})" class="btn-delete">🗑️ Eliminar</button>
-                    </td>`;
-                tbody.appendChild(fila);
-            });
+            window._todosLosProyectos = data || [];
+            filtrarProyectos();
         });
+}
+
+function filtrarProyectos() {
+    const busqueda = (document.getElementById('buscadorCodigoProyecto')?.value || '').toLowerCase().trim();
+    const data     = (window._todosLosProyectos || []).filter(p =>
+        !busqueda ||
+        (p.codigo_proyecto || '').toLowerCase().includes(busqueda) ||
+        (p.nombre          || '').toLowerCase().includes(busqueda)
+    );
+
+    const tbody   = document.getElementById('tablaProyectos');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const contador = document.getElementById('totalProyectos');
+    if (contador) contador.textContent = data.length;
+
+    if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No se encontraron proyectos</td></tr>';
+        return;
+    }
+    data.forEach(proyecto => {
+        const fila = document.createElement('tr');
+        fila.innerHTML = `
+            <td>${proyecto.id}</td>
+            <td>${proyecto.codigo_proyecto || '—'}</td>
+            <td>${proyecto.nombre}</td>
+            <td>${proyecto.kilometraje != null ? proyecto.kilometraje + ' km' : '—'}</td>
+            <td class="acciones-cell">
+                <button onclick="editarProyecto(${proyecto.id})" class="btn-edit">✏️ Editar</button>
+                <button onclick="eliminarProyecto(${proyecto.id})" class="btn-delete">🗑️ Eliminar</button>
+            </td>`;
+        tbody.appendChild(fila);
+    });
 }
 
 function guardarProyecto() {
