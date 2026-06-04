@@ -2153,16 +2153,55 @@ app.patch('/registros/:id/habilitado', (req, res) => {
     const id = parseInt(req.params.id);
     if (!id) return res.status(400).json({ mensaje: 'ID inválido' });
 
-    // Primero lee el estado actual, luego lo invierte
-    db.query('SELECT habilitado FROM registros WHERE id = ?', [id], (err, rows) => {
-        if (err)              return res.status(500).json({ mensaje: 'Error de BD', error: err.message });
-        if (!rows.length)     return res.status(404).json({ mensaje: 'Registro no encontrado' });
+    // Lee el registro actual: estado, tipo_ingreso y placa_id
+    db.query('SELECT habilitado, tipo_ingreso, placa_id FROM registros WHERE id = ?', [id], (err, rows) => {
+        if (err)          return res.status(500).json({ mensaje: 'Error de BD', error: err.message });
+        if (!rows.length) return res.status(404).json({ mensaje: 'Registro no encontrado' });
 
-        const nuevoEstado = rows[0].habilitado ? 0 : 1;
-        db.query('UPDATE registros SET habilitado = ? WHERE id = ?', [nuevoEstado, id], (err2) => {
-            if (err2) return res.status(500).json({ mensaje: 'Error al actualizar', error: err2.message });
-            res.json({ mensaje: nuevoEstado ? 'Registro habilitado' : 'Registro deshabilitado', habilitado: nuevoEstado });
-        });
+        const { habilitado: estadoActual, tipo_ingreso, placa_id } = rows[0];
+        const nuevoEstado = estadoActual ? 0 : 1;
+
+        // Si es primer_ingreso, busca todos los registros del ciclo completo
+        // (todos los de la misma placa con id >= este, hasta el siguiente primer_ingreso)
+        if (tipo_ingreso === 'primer_ingreso') {
+            db.query(
+                `SELECT id, tipo_ingreso FROM registros
+                 WHERE placa_id = ? AND id >= ?
+                 ORDER BY id ASC`,
+                [placa_id, id],
+                (err2, cicloRows) => {
+                    if (err2) return res.status(500).json({ mensaje: 'Error al buscar ciclo', error: err2.message });
+
+                    // Recolectar IDs del ciclo: desde este primer_ingreso hasta (sin incluir) el siguiente primer_ingreso
+                    const idsCiclo = [];
+                    for (const r of cicloRows) {
+                        if (r.id !== id && r.tipo_ingreso === 'primer_ingreso') break;
+                        idsCiclo.push(r.id);
+                    }
+
+                    if (!idsCiclo.length) idsCiclo.push(id);
+
+                    db.query(
+                        `UPDATE registros SET habilitado = ? WHERE id IN (${idsCiclo.map(() => '?').join(',')})`,
+                        [nuevoEstado, ...idsCiclo],
+                        (err3) => {
+                            if (err3) return res.status(500).json({ mensaje: 'Error al actualizar ciclo', error: err3.message });
+                            res.json({
+                                mensaje: nuevoEstado ? 'Ciclo habilitado' : 'Ciclo deshabilitado',
+                                habilitado: nuevoEstado,
+                                registrosAfectados: idsCiclo.length
+                            });
+                        }
+                    );
+                }
+            );
+        } else {
+            // Registro individual (no primer_ingreso): solo cambia este
+            db.query('UPDATE registros SET habilitado = ? WHERE id = ?', [nuevoEstado, id], (err2) => {
+                if (err2) return res.status(500).json({ mensaje: 'Error al actualizar', error: err2.message });
+                res.json({ mensaje: nuevoEstado ? 'Registro habilitado' : 'Registro deshabilitado', habilitado: nuevoEstado });
+            });
+        }
     });
 });
 
