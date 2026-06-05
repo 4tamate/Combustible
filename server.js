@@ -3202,9 +3202,17 @@ app.get('/reporte-proyecto-pdf', (req, res) => {
     const { placa, proyecto_id, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas((tieneColumnas, tieneFactura) => {
         if (cancelado()) return;
+        // Sin proyecto_id en buildInformeQuery — se filtra solo por destinos 2-6
         let { query, params } = buildInformeQuery(
-            { placa, proyecto_id, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura
+            { placa, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura
         );
+        if (proyecto_id) {
+            const pid = parseInt(proyecto_id);
+            query = query.replace('ORDER BY p.numero, r.fecha ASC, r.id ASC',
+                ` AND (r.destino_2_id = ? OR r.destino_3_id = ? OR r.destino_4_id = ? OR r.destino_5_id = ? OR r.destino_6_id = ?)
+                 ORDER BY p.numero, r.fecha ASC, r.id ASC`);
+            params.push(pid, pid, pid, pid, pid);
+        }
         // Ordenar por proyecto, luego placa, luego fecha
         query = query.replace('ORDER BY p.numero, r.fecha ASC, r.id ASC',
                               'ORDER BY pr.nombre ASC, p.numero ASC, r.fecha ASC, r.id ASC');
@@ -3248,9 +3256,17 @@ app.get('/reporte-proyecto-excel', async (req, res) => {
     const { placa, proyecto_id, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas(async (tieneColumnas, tieneFactura) => {
         if (cancelado()) return;
-        const { query, params } = buildInformeQuery(
-            { placa, proyecto_id, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura
+        // Sin proyecto_id en buildInformeQuery — se filtra solo por destinos 2-6
+        let { query, params } = buildInformeQuery(
+            { placa, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura
         );
+        if (proyecto_id) {
+            const pid = parseInt(proyecto_id);
+            query = query.replace('ORDER BY p.numero, r.fecha ASC, r.id ASC',
+                ` AND (r.destino_2_id = ? OR r.destino_3_id = ? OR r.destino_4_id = ? OR r.destino_5_id = ? OR r.destino_6_id = ?)
+                 ORDER BY p.numero, r.fecha ASC, r.id ASC`);
+            params.push(pid, pid, pid, pid, pid);
+        }
         db.query(query, params, async (err, results) => {
             if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar Excel' });
