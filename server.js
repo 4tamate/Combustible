@@ -2966,9 +2966,9 @@ app.get('/informe-pdf-filtros', (req, res) => {
    Columnas: sin Recorrido Est. ni Tipo Ingreso, agrega Km por Proyecto
 ========================================= */
 function renderPDFTableProyecto(doc, results, startY) {
-    const colWidths = [50, 100, 85, 50, 55, 60, 55, 65];
+    const colWidths = [50, 130, 75, 50, 45, 55, 50, 65];
     const headers   = [
-        'Placa', 'Nombre\nProyecto', 'Conductor',
+        'Placa', 'Destinos', 'Conductor',
         'Fecha', 'N° Proyecto', 'Tipo\nCombustible', 'Total\n(Q)', 'Rendimiento\nkm/gal'
     ];
     const tablaAncho      = colWidths.reduce((a, b) => a + b, 0);
@@ -3003,13 +3003,16 @@ function renderPDFTableProyecto(doc, results, startY) {
         distancia_recorrida: r.distancia_recorrida, galones_consumidos: r.galones_consumidos
     })));
 
+    // Agrupar por primer destino no nulo (Destino 2-6 del formulario = destino_1..5 en BD)
     const proyectosOrden = [];
     const proyectoFilas  = {};
     results.forEach(row => {
-        // Incluir todos los registros; tipo_ingreso nulo o desconocido se trata como entrada genérica
-        const proy = row.proyecto || '— Sin Proyecto';
-        if (!proyectoFilas[proy]) { proyectosOrden.push(proy); proyectoFilas[proy] = []; }
-        proyectoFilas[proy].push(row);
+        const primerDestino = [
+            row.destino_1, row.destino_2, row.destino_3,
+            row.destino_4, row.destino_5, row.destino_6
+        ].find(d => d && d !== '—') || '— Sin Destino';
+        if (!proyectoFilas[primerDestino]) { proyectosOrden.push(primerDestino); proyectoFilas[primerDestino] = []; }
+        proyectoFilas[primerDestino].push(row);
     });
 
     let y = startY;
@@ -3029,7 +3032,7 @@ function renderPDFTableProyecto(doc, results, startY) {
         doc.save();
         doc.rect(margenIzquierdo, y, tablaAncho, PROY_H).clip();
         doc.font('Helvetica-Bold').fontSize(9).fillColor('black')
-           .text(`PROYECTO: ${proyectoNombre}`, margenIzquierdo + 8, y + 5,
+           .text(`DESTINO: ${proyectoNombre}`, margenIzquierdo + 8, y + 5,
                  { width: tablaAncho - 16, lineBreak: false });
         doc.restore();
         doc.moveTo(margenIzquierdo, y + PROY_H).lineTo(margenIzquierdo + tablaAncho, y + PROY_H)
@@ -3058,21 +3061,32 @@ function renderPDFTableProyecto(doc, results, startY) {
             // Monto total del ciclo
             const montoTotal = cicloRows.reduce((s, r) => s + (Number(r.monto) || 0), 0);
 
-            // Rendimiento: buscar el último row que tenga dato en rendCicloMap
+            // Rendimiento: primero intenta el mapa de ciclos calculado,
+            // si falla (primer_ingreso filtrado) usa el campo rendimiento guardado en BD
             let rendCol = '—';
             for (let i = cicloRows.length - 1; i >= 0; i--) {
                 const rc = rendCicloMap.get(cicloRows[i].id);
                 if (rc != null) { rendCol = String(rc); break; }
             }
+            if (rendCol === '—') {
+                for (let i = cicloRows.length - 1; i >= 0; i--) {
+                    const rdb = Number(cicloRows[i].rendimiento);
+                    if (rdb > 0) { rendCol = rdb.toFixed(2); break; }
+                }
+            }
 
-            // Nombre proyecto: si tiene múltiples ingresos mostrar cuántos
-            const nombreProy = numIngresos > 1
-                ? `${primerRow.proyecto || '—'} (${numIngresos} ingresos)`
-                : primerRow.proyecto || '—';
+            // Destinos: concatenar destinos 2-6 del formulario (destino_1..5 en BD)
+            const destinosLista = [
+                primerRow.destino_1, primerRow.destino_2, primerRow.destino_3,
+                primerRow.destino_4, primerRow.destino_5, primerRow.destino_6
+            ].filter(d => d && d !== '—').join(' / ') || '—';
+            const destinosCol = numIngresos > 1
+                ? `${destinosLista} (${numIngresos} ing.)`
+                : destinosLista;
 
             const rowData = [
                 primerRow.placa            || '—',
-                nombreProy,
+                destinosCol,
                 primerRow.piloto           || '—',
                 primerRow.fecha_formateada || '—',
                 primerRow.proyecto_codigo  || '—',
@@ -3081,22 +3095,22 @@ function renderPDFTableProyecto(doc, results, startY) {
                 rendCol
             ];
 
-            // Alto de fila
+            // Alto de fila: usa heightOfString para medir el alto real de cada celda
+            const fontName = numIngresos > 1 ? 'Helvetica-Bold' : 'Helvetica';
+            doc.font(fontName).fontSize(FONT_SIZE);
             let altoFila = LINE_HEIGHT + ROW_PAD * 2;
             rowData.forEach((cell, i) => {
-                const chars  = Math.max(1, Math.floor(colWidths[i] / (FONT_SIZE * 0.52)));
-                const lineas = Math.max(1, Math.ceil(String(cell).length / chars));
-                const alto   = lineas * LINE_HEIGHT + ROW_PAD * 2;
-                if (alto > altoFila) altoFila = alto;
+                const texto = String(cell ?? '—');
+                const h = doc.heightOfString(texto, { width: colWidths[i] - 6, lineGap: 1 }) + ROW_PAD * 2;
+                if (h > altoFila) altoFila = h;
             });
+            altoFila = Math.max(altoFila, LINE_HEIGHT + ROW_PAD * 2);
 
             if (y + altoFila > doc.page.height - doc.page.margins.bottom - 10) {
                 doc.addPage(); y = dibujarEncabezados(50);
             }
 
-            // Fondo: azul suave si agrupa varios ingresos, gris si es uno solo
-            const bgColor  = numIngresos > 1 ? '#eff6ff' : '#f7f7f7';
-            const fontName = numIngresos > 1 ? 'Helvetica-Bold' : 'Helvetica';
+            const bgColor = numIngresos > 1 ? '#eff6ff' : '#f7f7f7';
             doc.rect(margenIzquierdo, y, tablaAncho, altoFila).fill(bgColor);
 
             let x = margenIzquierdo;
@@ -3202,20 +3216,25 @@ app.get('/reporte-proyecto-pdf', (req, res) => {
     const { placa, proyecto_id, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas((tieneColumnas, tieneFactura) => {
         if (cancelado()) return;
-        // Sin proyecto_id en buildInformeQuery — se filtra solo por destinos 2-6
+        // Construye la query base sin filtro de proyecto
         let { query, params } = buildInformeQuery(
             { placa, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura
         );
+        // Destino 1 (Principal) es el punto de partida — se excluye del filtro.
+        // Solo se consideran Destinos 2-6 del formulario = destino_1_id al destino_5_id en BD.
+        query = query
+            .replace(' ORDER BY p.numero, r.fecha ASC, r.id ASC', '')
+            .trimEnd();
         if (proyecto_id) {
             const pid = parseInt(proyecto_id);
-            query = query.replace('ORDER BY p.numero, r.fecha ASC, r.id ASC',
-                ` AND (r.destino_2_id = ? OR r.destino_3_id = ? OR r.destino_4_id = ? OR r.destino_5_id = ? OR r.destino_6_id = ?)
-                 ORDER BY p.numero, r.fecha ASC, r.id ASC`);
+            query += ` AND (r.destino_1_id = ? OR r.destino_2_id = ? OR r.destino_3_id = ? OR r.destino_4_id = ? OR r.destino_5_id = ?)
+                       ORDER BY pr.nombre ASC, p.numero ASC, r.fecha ASC, r.id ASC`;
             params.push(pid, pid, pid, pid, pid);
+        } else {
+            // Sin filtro: solo registros que tienen al menos un destino 2-6
+            query += ` AND (r.destino_1_id IS NOT NULL OR r.destino_2_id IS NOT NULL OR r.destino_3_id IS NOT NULL OR r.destino_4_id IS NOT NULL OR r.destino_5_id IS NOT NULL)
+                       ORDER BY pr.nombre ASC, p.numero ASC, r.fecha ASC, r.id ASC`;
         }
-        // Ordenar por proyecto, luego placa, luego fecha
-        query = query.replace('ORDER BY p.numero, r.fecha ASC, r.id ASC',
-                              'ORDER BY pr.nombre ASC, p.numero ASC, r.fecha ASC, r.id ASC');
         db.query(query, params, (err, results) => {
             if (cancelado()) return;
             if (err) return res.status(500).json({ mensaje: 'Error al generar PDF', error: err.message });
@@ -3256,16 +3275,24 @@ app.get('/reporte-proyecto-excel', async (req, res) => {
     const { placa, proyecto_id, fechaInicio, fechaFin, diaSemana } = req.query;
     verificarColumnas(async (tieneColumnas, tieneFactura) => {
         if (cancelado()) return;
-        // Sin proyecto_id en buildInformeQuery — se filtra solo por destinos 2-6
+        // Construye la query base sin filtro de proyecto
         let { query, params } = buildInformeQuery(
             { placa, fechaInicio, fechaFin, diaSemana }, tieneColumnas, tieneFactura
         );
+        // Destino 1 (Principal) es el punto de partida — se excluye del filtro.
+        // Solo se consideran Destinos 2-6 del formulario = destino_1_id al destino_5_id en BD.
+        query = query
+            .replace(' ORDER BY p.numero, r.fecha ASC, r.id ASC', '')
+            .trimEnd();
         if (proyecto_id) {
             const pid = parseInt(proyecto_id);
-            query = query.replace('ORDER BY p.numero, r.fecha ASC, r.id ASC',
-                ` AND (r.destino_2_id = ? OR r.destino_3_id = ? OR r.destino_4_id = ? OR r.destino_5_id = ? OR r.destino_6_id = ?)
-                 ORDER BY p.numero, r.fecha ASC, r.id ASC`);
+            query += ` AND (r.destino_1_id = ? OR r.destino_2_id = ? OR r.destino_3_id = ? OR r.destino_4_id = ? OR r.destino_5_id = ?)
+                       ORDER BY pr.nombre ASC, p.numero ASC, r.fecha ASC, r.id ASC`;
             params.push(pid, pid, pid, pid, pid);
+        } else {
+            // Sin filtro: solo registros que tienen al menos un destino 2-6
+            query += ` AND (r.destino_1_id IS NOT NULL OR r.destino_2_id IS NOT NULL OR r.destino_3_id IS NOT NULL OR r.destino_4_id IS NOT NULL OR r.destino_5_id IS NOT NULL)
+                       ORDER BY pr.nombre ASC, p.numero ASC, r.fecha ASC, r.id ASC`;
         }
         db.query(query, params, async (err, results) => {
             if (cancelado()) return;
