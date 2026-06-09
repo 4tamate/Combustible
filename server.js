@@ -3440,11 +3440,27 @@ function renderPDFSemanal(doc, results, startY) {
         return yPos + HDR_H + ROW_PAD;
     }
 
-    // ── Mapa de rendimiento por ciclo ─────────────────────────────────────────
-    const rendCicloMap = calcularRendimientosCiclo(results.map(r => ({
-        id: r.id, placa: r.placa, tipo_ingreso: r.tipo_ingreso,
-        distancia_recorrida: r.distancia_recorrida, galones_consumidos: r.galones_consumidos
-    })));
+    // ── Mapa: para cada último row de un ciclo → galones del siguiente primer_ingreso ──
+    // Lógica fill-to-fill: el PI del siguiente viaje indica el consumo del viaje actual
+    const nextPIGalonesMap = new Map();
+    const _rowsByPlaca = {};
+    results.forEach(r => {
+        if (!_rowsByPlaca[r.placa]) _rowsByPlaca[r.placa] = [];
+        _rowsByPlaca[r.placa].push(r);
+    });
+    Object.values(_rowsByPlaca).forEach(rows => {
+        rows.sort((a, b) => a.id - b.id);
+        for (let i = 0; i < rows.length; i++) {
+            if (rows[i].tipo_ingreso === 'primer_ingreso') continue; // solo filas que cierran ciclo
+            for (let j = i + 1; j < rows.length; j++) {
+                if (rows[j].tipo_ingreso === 'primer_ingreso') {
+                    const gal = Number(rows[j].galones_consumidos ?? rows[j].galones ?? 0);
+                    if (gal > 0) nextPIGalonesMap.set(rows[i].id, gal);
+                    break;
+                }
+            }
+        }
+    });
 
     // ── Agrupar TODOS los registros por semana ────────────────────────────────
     const semanasOrden = [];
@@ -3507,11 +3523,12 @@ function renderPDFSemanal(doc, results, startY) {
 
             const costoXKm = kmTotal > 0 ? 'Q' + (montoTotal / kmTotal).toFixed(2) : '—';
 
-            let rendCol = '—';
-            for (let i = cicloRows.length - 1; i >= 0; i--) {
-                const rc = rendCicloMap.get(cicloRows[i].id);
-                if (rc != null) { rendCol = rc + ' km/g'; break; }
-            }
+            // KM/Galón fill-to-fill: KM del ciclo actual ÷ galones del siguiente primer_ingreso
+            const _lastRow  = cicloRows[cicloRows.length - 1];
+            const _nextGal  = nextPIGalonesMap.get(_lastRow.id);
+            const rendCol   = (_nextGal > 0 && kmTotal > 0)
+                ? (kmTotal / _nextGal).toFixed(2) + ' km/g'
+                : '—';
 
             const vales    = [...new Set(cicloRows.map(r => r.numero_vale   ).filter(v => v && v !== '—'))];
             const facturas = [...new Set(cicloRows.map(r => r.numero_factura).filter(f => f && f !== '—'))];
@@ -3641,11 +3658,26 @@ async function buildExcelSemanal(results) {
         return r;
     }
 
-    // ── Mapa de rendimiento por ciclo ─────────────────────────────────────────
-    const rendCicloMapXls = calcularRendimientosCiclo(results.map(r => ({
-        id: r.id, placa: r.placa, tipo_ingreso: r.tipo_ingreso,
-        distancia_recorrida: r.distancia_recorrida, galones_consumidos: r.galones_consumidos
-    })));
+    // ── Mapa fill-to-fill para Excel ─────────────────────────────────────────
+    const nextPIGalonesMapXls = new Map();
+    const _rowsByPlacaXls = {};
+    results.forEach(r => {
+        if (!_rowsByPlacaXls[r.placa]) _rowsByPlacaXls[r.placa] = [];
+        _rowsByPlacaXls[r.placa].push(r);
+    });
+    Object.values(_rowsByPlacaXls).forEach(rows => {
+        rows.sort((a, b) => a.id - b.id);
+        for (let i = 0; i < rows.length; i++) {
+            if (rows[i].tipo_ingreso === 'primer_ingreso') continue;
+            for (let j = i + 1; j < rows.length; j++) {
+                if (rows[j].tipo_ingreso === 'primer_ingreso') {
+                    const gal = Number(rows[j].galones_consumidos ?? rows[j].galones ?? 0);
+                    if (gal > 0) nextPIGalonesMapXls.set(rows[i].id, gal);
+                    break;
+                }
+            }
+        }
+    });
 
     // ── Agrupar TODOS los registros por semana ────────────────────────────────
     const semanasOrden = [];
@@ -3693,11 +3725,12 @@ async function buildExcelSemanal(results) {
 
             const costoXKm = kmTotal > 0 ? parseFloat((montoTotal / kmTotal).toFixed(2)) : null;
 
-            let rendCol = null;
-            for (let i = cicloRows.length - 1; i >= 0; i--) {
-                const rc = rendCicloMapXls.get(cicloRows[i].id);
-                if (rc != null) { rendCol = parseFloat(rc); break; }
-            }
+            // KM/Galón fill-to-fill: KM del ciclo actual ÷ galones del siguiente primer_ingreso
+            const _lastRowXls = cicloRows[cicloRows.length - 1];
+            const _nextGalXls = nextPIGalonesMapXls.get(_lastRowXls.id);
+            const rendCol     = (_nextGalXls > 0 && kmTotal > 0)
+                ? parseFloat((kmTotal / _nextGalXls).toFixed(2))
+                : null;
 
             const vales    = [...new Set(cicloRows.map(r => r.numero_vale   ).filter(v => v && v !== '—'))];
             const facturas = [...new Set(cicloRows.map(r => r.numero_factura).filter(f => f && f !== '—'))];
