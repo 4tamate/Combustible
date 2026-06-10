@@ -3358,7 +3358,7 @@ function construirCiclosSemanalPorPlaca(rows) {
     Object.values(porPlaca).forEach(filasPlaca => {
         let cicloActual = null;
         filasPlaca.forEach(row => {
-            if (row.tipo_ingreso === 'primer_ingreso' || row.tipo_ingreso === 'ingreso_adicional') {
+            if (row.tipo_ingreso === 'primer_ingreso') {
                 if (cicloActual) ciclos.push(cicloActual);
                 cicloActual = [row];
             } else {
@@ -3440,9 +3440,12 @@ function renderPDFSemanal(doc, results, startY) {
         return yPos + HDR_H + ROW_PAD;
     }
 
-    // ── Mapa: para cada último row de un ciclo → galones del siguiente primer_ingreso ──
-    // Lógica fill-to-fill: el PI del siguiente viaje indica el consumo del viaje actual
-    const nextPIGalonesMap = new Map();
+    // ── Mapa: para cada último row de un ciclo → datos del siguiente primer_ingreso ──
+    // Lógica fill-to-fill: el PI del siguiente viaje indica el consumo/costo del viaje actual
+    const nextPIGalonesMap  = new Map();
+    const nextPIMontoMap    = new Map();
+    const nextPIValeMap     = new Map();
+    const nextPIFacturaMap  = new Map();
     const _rowsByPlaca = {};
     results.forEach(r => {
         if (!_rowsByPlaca[r.placa]) _rowsByPlaca[r.placa] = [];
@@ -3454,8 +3457,14 @@ function renderPDFSemanal(doc, results, startY) {
             if (rows[i].tipo_ingreso === 'primer_ingreso') continue; // solo filas que cierran ciclo
             for (let j = i + 1; j < rows.length; j++) {
                 if (rows[j].tipo_ingreso === 'primer_ingreso') {
-                    const gal = Number(rows[j].galones_consumidos ?? rows[j].galones ?? 0);
-                    if (gal > 0) nextPIGalonesMap.set(rows[i].id, gal);
+                    const gal     = Number(rows[j].galones_consumidos ?? rows[j].galones ?? 0);
+                    const monto   = Number(rows[j].monto ?? 0);
+                    const vale    = rows[j].numero_vale;
+                    const factura = rows[j].numero_factura;
+                    if (gal     > 0)                     nextPIGalonesMap.set(rows[i].id, gal);
+                    if (monto   > 0)                     nextPIMontoMap.set(rows[i].id, monto);
+                    if (vale    && vale    !== '—')       nextPIValeMap.set(rows[i].id, vale);
+                    if (factura && factura !== '—')       nextPIFacturaMap.set(rows[i].id, factura);
                     break;
                 }
             }
@@ -3521,17 +3530,25 @@ function renderPDFSemanal(doc, results, startY) {
             const montoTotal = cicloRows.reduce((s, r) => s + (Number(r.monto) || 0), 0);
             const kmTotal    = cicloRows.reduce((s, r) => s + (calcDistRow(r) || 0), 0);
 
-            const costoXKm = kmTotal > 0 ? 'Q' + (montoTotal / kmTotal).toFixed(2) : '—';
-
-            // KM/Galón fill-to-fill: KM del ciclo actual ÷ galones del siguiente primer_ingreso
-            const _lastRow  = cicloRows[cicloRows.length - 1];
-            const _nextGal  = nextPIGalonesMap.get(_lastRow.id);
-            const rendCol   = (_nextGal > 0 && kmTotal > 0)
+            // fill-to-fill: el PI del siguiente viaje da el costo y galones del viaje actual
+            const _lastRow   = cicloRows[cicloRows.length - 1];
+            const _nextGal   = nextPIGalonesMap.get(_lastRow.id);
+            const _nextMonto = nextPIMontoMap.get(_lastRow.id);
+            const rendCol    = (_nextGal > 0 && kmTotal > 0)
                 ? (kmTotal / _nextGal).toFixed(2) + ' km/g'
                 : '—';
 
-            const vales    = [...new Set(cicloRows.map(r => r.numero_vale   ).filter(v => v && v !== '—'))];
-            const facturas = [...new Set(cicloRows.map(r => r.numero_factura).filter(f => f && f !== '—'))];
+            const costoXKm = (_nextMonto > 0 && kmTotal > 0) ? 'Q' + (_nextMonto / kmTotal).toFixed(2) : '—';
+
+            const _nextVale    = nextPIValeMap.get(_lastRow.id)    || null;
+            const _nextFactura = nextPIFacturaMap.get(_lastRow.id) || null;
+
+            // Intermedios del ciclo: suman su monto y factura al fill-to-fill
+            const iiRows      = cicloRows.filter(r => r.tipo_ingreso === 'ingreso_intermedio');
+            const iiMonto     = iiRows.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+            const iiFacturas  = iiRows.map(r => r.numero_factura).filter(f => f && f !== '—');
+            const allFacturas = [...new Set([...(_nextFactura ? [_nextFactura] : []), ...iiFacturas])];
+            const totalCol    = (_nextMonto || 0) + iiMonto;
 
             // Acumular totales financieros de la semana
             cicloRows.forEach(r => {
@@ -3544,13 +3561,13 @@ function renderPDFSemanal(doc, results, startY) {
                 primerRow.fecha_formateada             || '—',
                 primerRow.placa                        || '—',
                 primerRow.piloto                       || '—',
-                montoTotal > 0 ? 'Q' + montoTotal.toFixed(2) : '—',
+                (_nextMonto > 0) ? 'Q' + _nextMonto.toFixed(2) : '—',
                 kmTotal    > 0 ? kmTotal.toLocaleString() + ' km' : '—',
                 costoXKm,
                 rendCol,
-                vales.length    > 0 ? vales.join(', ')    : '—',
-                facturas.length > 0 ? facturas.join(', ') : '—',
-                montoTotal > 0 ? 'Q' + montoTotal.toFixed(2) : '—'
+                _nextVale    || '—',
+                allFacturas.length > 0 ? allFacturas.join(', ') : '—',
+                totalCol > 0 ? 'Q' + totalCol.toFixed(2) : '—'
             ];
 
             let altoFila = LINE_HEIGHT + ROW_PAD * 2;
@@ -3659,7 +3676,10 @@ async function buildExcelSemanal(results) {
     }
 
     // ── Mapa fill-to-fill para Excel ─────────────────────────────────────────
-    const nextPIGalonesMapXls = new Map();
+    const nextPIGalonesMapXls  = new Map();
+    const nextPIMontoMapXls    = new Map();
+    const nextPIValeMapXls     = new Map();
+    const nextPIFacturaMapXls  = new Map();
     const _rowsByPlacaXls = {};
     results.forEach(r => {
         if (!_rowsByPlacaXls[r.placa]) _rowsByPlacaXls[r.placa] = [];
@@ -3671,8 +3691,14 @@ async function buildExcelSemanal(results) {
             if (rows[i].tipo_ingreso === 'primer_ingreso') continue;
             for (let j = i + 1; j < rows.length; j++) {
                 if (rows[j].tipo_ingreso === 'primer_ingreso') {
-                    const gal = Number(rows[j].galones_consumidos ?? rows[j].galones ?? 0);
-                    if (gal > 0) nextPIGalonesMapXls.set(rows[i].id, gal);
+                    const gal     = Number(rows[j].galones_consumidos ?? rows[j].galones ?? 0);
+                    const monto   = Number(rows[j].monto ?? 0);
+                    const vale    = rows[j].numero_vale;
+                    const factura = rows[j].numero_factura;
+                    if (gal     > 0)               nextPIGalonesMapXls.set(rows[i].id, gal);
+                    if (monto   > 0)               nextPIMontoMapXls.set(rows[i].id, monto);
+                    if (vale    && vale    !== '—') nextPIValeMapXls.set(rows[i].id, vale);
+                    if (factura && factura !== '—') nextPIFacturaMapXls.set(rows[i].id, factura);
                     break;
                 }
             }
@@ -3723,17 +3749,25 @@ async function buildExcelSemanal(results) {
             const montoTotal = cicloRows.reduce((s, r) => s + (Number(r.monto) || 0), 0);
             const kmTotal    = cicloRows.reduce((s, r) => s + (calcDistRow(r) || 0), 0);
 
-            const costoXKm = kmTotal > 0 ? parseFloat((montoTotal / kmTotal).toFixed(2)) : null;
-
-            // KM/Galón fill-to-fill: KM del ciclo actual ÷ galones del siguiente primer_ingreso
-            const _lastRowXls = cicloRows[cicloRows.length - 1];
-            const _nextGalXls = nextPIGalonesMapXls.get(_lastRowXls.id);
-            const rendCol     = (_nextGalXls > 0 && kmTotal > 0)
+            // fill-to-fill: el PI del siguiente viaje da el costo y galones del viaje actual
+            const _lastRowXls   = cicloRows[cicloRows.length - 1];
+            const _nextGalXls   = nextPIGalonesMapXls.get(_lastRowXls.id);
+            const _nextMontoXls = nextPIMontoMapXls.get(_lastRowXls.id);
+            const rendCol       = (_nextGalXls > 0 && kmTotal > 0)
                 ? parseFloat((kmTotal / _nextGalXls).toFixed(2))
                 : null;
 
-            const vales    = [...new Set(cicloRows.map(r => r.numero_vale   ).filter(v => v && v !== '—'))];
-            const facturas = [...new Set(cicloRows.map(r => r.numero_factura).filter(f => f && f !== '—'))];
+            const costoXKm = (_nextMontoXls > 0 && kmTotal > 0) ? parseFloat((_nextMontoXls / kmTotal).toFixed(2)) : null;
+
+            const _nextValeXls    = nextPIValeMapXls.get(_lastRowXls.id)    || null;
+            const _nextFacturaXls = nextPIFacturaMapXls.get(_lastRowXls.id) || null;
+
+            // Intermedios del ciclo: suman su monto y factura al fill-to-fill
+            const iiRowsXls      = cicloRows.filter(r => r.tipo_ingreso === 'ingreso_intermedio');
+            const iiMontoXls     = iiRowsXls.reduce((s, r) => s + (Number(r.monto) || 0), 0);
+            const iiFacturasXls  = iiRowsXls.map(r => r.numero_factura).filter(f => f && f !== '—');
+            const allFacturasXls = [...new Set([...(_nextFacturaXls ? [_nextFacturaXls] : []), ...iiFacturasXls])];
+            const totalColXls    = (_nextMontoXls || 0) + iiMontoXls;
 
             // Acumular totales financieros de la semana
             cicloRows.forEach(r => {
@@ -3747,13 +3781,13 @@ async function buildExcelSemanal(results) {
                 fecha:    primerRow.fecha_formateada || '',
                 placa:    primerRow.placa            || '',
                 piloto:   primerRow.piloto           || '',
-                costo:    montoTotal || 0,
+                costo:    _nextMontoXls || null,
                 km:       kmTotal    || 0,
                 costoXKm: costoXKm,
                 kmGal:    rendCol,
-                vale:     vales.join(', ')    || '',
-                factura:  facturas.join(', ') || '',
-                total:    montoTotal || 0,
+                vale:     _nextValeXls                                          || '',
+                factura:  allFacturasXls.length > 0 ? allFacturasXls.join(', ') : '',
+                total:    totalColXls || null,
                 ingresos: numIngresos,
             });
 
